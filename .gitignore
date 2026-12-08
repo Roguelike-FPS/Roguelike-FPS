@@ -1,0 +1,13 @@
+# Roblox 게임/모델 파일 (맵은 Team Create로 공유)
+*.rbxl
+*.rbxlx
+*.rbxm
+*.rbxmx
+*.lock
+
+# Rojo / Luau 자동 생성 파일
+sourcemap.json
+
+# OS 잡파일
+Thumbs.db
+.DS_Store
