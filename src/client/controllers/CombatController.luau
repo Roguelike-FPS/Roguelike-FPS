@@ -7,7 +7,7 @@ local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Typ
 
 local CombatController = {}
 
-function CombatController.new(combat: Interfaces.ClientCombat)
+function CombatController.new(combat: Interfaces.ClientCombat, getAimDirection: () -> Vector3?)
 	local player = Players.LocalPlayer
 	local weapon: Types.WeaponState? = nil
 	local enabled = true
@@ -41,11 +41,13 @@ function CombatController.new(combat: Interfaces.ClientCombat)
 
 	local firePressed = fire.Pressed:Connect(function()
 		local state = weapon
-		local camera = workspace.CurrentCamera
-		if not canAct() or not camera or not state or state.reloading or state.ammo <= 0 then
+		if not canAct() or not state or state.reloading or state.ammo <= 0 then
 			return
 		end
-		combat.fire.send({ aimDirection = camera.CFrame.LookVector })
+		local direction = getAimDirection()
+		if direction then
+			combat.fire.send({ aimDirection = direction })
+		end
 	end)
 	local reloadPressed = reload.Pressed:Connect(function()
 		if canAct() and weapon and not weapon.reloading then
