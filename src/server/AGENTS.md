@@ -4,9 +4,10 @@
 
 ## 담당 및 작업 범위
 
-- 담당자는 서형이며, 서버 개발만 담당한다. 클라이언트는 희재 담당이다(`src/client/AGENTS.md`).
+- 담당자는 서형이며, 서버 전체와 로비 장소(클라이언트 포함)를 담당한다. 경기 장소 클라이언트는 희재 담당이다(`src/client/AGENTS.md`).
 - 코드 추가, 수정, 삭제는 이 디렉터리(`src/server/`) 안에서 수행한다.
-- `src/client/` 및 Roblox Studio의 클라이언트 쪽(StarterPlayerScripts, StarterGui, StarterCharacterScripts, LocalScript)에는 **절대 관여하지 않는다**. 읽는 것은 괜찮다.
+- **로비 장소는 클라이언트까지 서형 담당**이다(로비 장소는 매칭 후 경기 장소로 보내는 역할만 한다). 로비 클라이언트 코드는 `src/server/LobbyClient/`에 두고 `lobby.project.json`이 `StarterPlayerScripts.Client`로 싣는다. 경기 장소의 클라이언트(`src/client/`)는 희재 담당이다.
+- `src/client/`(경기 장소 클라이언트)와, 경기 장소 Studio의 클라이언트 쪽(StarterPlayerScripts, StarterGui, StarterCharacterScripts, LocalScript)에는 **절대 관여하지 않는다**. 읽는 것은 괜찮다.
 - `src/shared/`는 팀 공동 계약이다.
   - 기존 DTO·인터페이스·이벤트 이름을 참조만 한다.
   - 추가가 필요하면 **무엇을, 왜, 기존에 영향이 있는지** 목록으로 정리해 사용자에게 먼저 묻고, 승인받은 뒤에만 고친다.
@@ -31,13 +32,13 @@
 - 장소 ID는 `Common/PlaceConfig` 한 곳에만 둔다.
 - Roblox API는 문서를 확인한 뒤 쓴다. 폐지 API(`TeleportService:ReserveServer`, `ReservedServerAccessCode` 등)는 쓰지 않는다.
 - 오류는 `pcall` + `warn`으로 처리하고, 플레이어에게는 실패 상태를 보낸다.
-- 화면 문구는 한국어. 클라이언트 UI가 없을 때의 임시 조작은 **서버 전용**(채팅 명령, 서버가 만든 상태 표시)으로만 한다.
+- 화면 문구는 한국어. 로비 UI는 `LobbyClient`에서 만든다. 경기 장소에서 클라이언트 UI가 없을 때의 임시 조작은 **서버 전용**(채팅 명령, 서버가 만든 상태 표시)으로만 한다.
 
 ## 서버와 클라이언트의 경계
 
 | 기능 | 서버가 결정 | 클라이언트에 보냄 | 클라이언트에게 받음 |
 | --- | --- | --- | --- |
-| 매칭·방 | 대기열, 짝짓기, 맵 배정, 방 상태, 장소 이동 | QueueState, RoomState, RoomNotice, MatchState | JoinQueue, LeaveQueue, CreateRoom, JoinRoom, LeaveRoom, SelectRoomMap, StartRoom |
+| 매칭·방 (로비 UI 포함, 서형) | 대기열, 짝짓기, 맵 배정, 방 상태, 장소 이동 | QueueState, RoomState, RoomNotice, MatchState | JoinQueue, LeaveQueue, CreateRoom, JoinRoom, LeaveRoom, SelectRoomMap, StartRoom |
 | 라운드 | 진행, 승패, 점수, 카운트다운 | MatchState(round) | — |
 | 전투 | 탄환 경로, 명중, 데미지, 탄약 | ShotFired, ProjectileImpact, HitConfirmed, WeaponState | FireShot, Reload |
 | 이동 | 이동 검증, 능력치 | PlayerState | Movement |
@@ -55,7 +56,7 @@
 | ReplicatedStorage.Shared | `src/shared` | `src/shared` |
 | ServerScriptService.Server | `Common` + `Lobby` | `Common` + `Match` |
 | ServerStorage.Tests | `src/server/Tests` | `src/server/Tests` |
-| StarterPlayerScripts.Client | `src/client` | `src/client` |
+| StarterPlayerScripts.Client | `src/server/LobbyClient` (서형) | `src/client` (희재) |
 
 두 장소를 동시에 연결할 때는 Rojo 서버를 포트를 달리해 띄운다(예: 로비 34873, 경기 34874).
 경기 장소의 `ServerStorage.Maps`는 Rojo가 관리하지 않는다(Studio에서 맵 작업).
@@ -67,7 +68,8 @@ src/server/
 │   ├── specs/    # 설계서 (YYYY-MM-DD-<주제>-design.md)
 │   └── plans/    # 구현 계획서 (YYYY-MM-DD-<주제>.md)
 ├── Common/       # 두 장소 공통: 경로, 설정값, 장소 ID, 경기 기록, 저장소, 텔레포트, 네트워크 구현체
-├── Lobby/        # 로비 장소: init.server.luau(진입) + 대기열, 매칭 담당, 커스텀 방
+├── Lobby/        # 로비 장소 서버: init.server.luau(진입) + 대기열, 매칭 담당, 커스텀 방
+├── LobbyClient/  # 로비 장소 클라이언트: init.client.luau(진입) + 로비 UI, 네트워크 구현체
 ├── Match/        # 경기 장소: init.server.luau(진입) + 도착, 맵·스폰, 라운드, 전투 판정, 증강
 └── Tests/        # Studio 테스트: Common/, Lobby/, Match/ 스펙과 Fakes/
 ```
@@ -97,6 +99,7 @@ src/server/
 
 - [ ] 랜덤매칭 등록·취소, 서버 간 짝짓기
 - [ ] 커스텀 방: 코드 입장, 친구 초대 입장(LaunchData), 방장 맵 선택
+- [ ] 로비 UI: 랜덤매칭·취소, 방 만들기·코드 입장·친구 초대, 맵 선택·시작, 상태·알림 표시
 - [ ] 경기 서버(예약 서버) 이동, 실패 시 재시도
 - [ ] 경기 후 로비 복귀와 방 복원(재대결)
 
