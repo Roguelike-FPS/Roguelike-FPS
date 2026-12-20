@@ -54,6 +54,7 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 	local projectiles: { [string]: ActiveProjectile } = {}
 	local soundInstances: { [Instance]: boolean } = {}
 	local lastFireSound: { [number]: number } = {}
+	local impactEffects: { [Part]: boolean } = {}
 	local reloading = false
 	local reloadSound: Sound? = nil
 	local fireTemplate = makeSound("DuelFireSound", FIRE_SOUND_ID, 0.55)
@@ -147,7 +148,34 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 
 	local disconnectProjectile = combat.projectile.subscribe(onProjectile)
 	local disconnectImpact = combat.impact.subscribe(function(result)
+		local active = projectiles[result.projectileId]
 		removeProjectile(result.projectileId, result.position)
+		if not active then
+			return
+		end
+		local targetHit = result.targetId ~= nil
+		if not targetHit then
+			local offset = active.direction * (active.part.Size.X / 2 + 0.2)
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = if player.Character then { player.Character } else {}
+			-- The transport also uses Impact to end shots that reach maximum range.
+			if not workspace:Raycast(result.position - offset, offset * 2, params) then
+				return
+			end
+		end
+		local flash = visualPart(if targetHit then "DuelTargetImpact" else "DuelWallImpact")
+		flash.Shape = Enum.PartType.Ball
+		flash.Material = Enum.Material.Neon
+		flash.Color = if targetHit then Color3.fromRGB(255, 95, 77) else Color3.fromRGB(255, 205, 114)
+		flash.Size = Vector3.one * (if targetHit then 0.65 else 0.4)
+		flash.Position = result.position - active.direction * (flash.Size.X / 2)
+		flash.Parent = workspace
+		impactEffects[flash] = true
+		flash.Destroying:Once(function()
+			impactEffects[flash] = nil
+		end)
+		Debris:AddItem(flash, 0.16)
 	end)
 	local disconnectWeapon = combat.weapon.subscribe(function(state)
 		if state.reloading and not reloading then
@@ -176,6 +204,9 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 		end
 		for instance in table.clone(soundInstances) do
 			instance:Destroy()
+		end
+		for flash in table.clone(impactEffects) do
+			flash:Destroy()
 		end
 		table.clear(lastFireSound)
 		reloadSound = nil

@@ -19,7 +19,8 @@ if RunService:IsStudio() then
 	local spectator = MockSpectator.new(player, data.match.players[2])
 	local client = ClientSession.new(player, mock.network, spectator.resolve)
 	local match, augment = client.match, client.augment
-	local mockCombat = MockCombat.start(player, mock, data.weapon, data.weaponDefinition)
+	local opponentId = data.match.players[2]
+	local mockCombat = MockCombat.start(player, mock, data.weapon, data.weaponDefinition, opponentId, spectator.resolve)
 	MockPlayerStats.start(player, mock.network.player)
 	local mockMatch = MockMatch.start(mock, data, mockCombat.reset)
 

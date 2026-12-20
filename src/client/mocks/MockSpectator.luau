@@ -24,7 +24,7 @@ function MockSpectator.new(player: Player, opponentId: number)
 			body.Size = Vector3.new(2, 3, 1)
 			body.Anchored = true
 			body.CanCollide = false
-			body.CanQuery = false
+			body.CanQuery = true
 			body.CanTouch = false
 			body.Color = Color3.fromRGB(180, 78, 78)
 			body.Position = position + Vector3.new(10, 0, -12)
