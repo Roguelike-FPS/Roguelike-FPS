@@ -34,6 +34,7 @@ function MovementController.new(
 	local lastDirection = Vector3.zero
 	local updateElapsed = 0
 	local destroyed = false
+	local enabled = true
 
 	local function stopSlide()
 		if slideRemaining > 0 then
@@ -42,17 +43,17 @@ function MovementController.new(
 		end
 		slideRemaining = 0
 		if humanoid then
-			humanoid.WalkSpeed = baseSpeed
+			humanoid.WalkSpeed = if enabled then baseSpeed else 0
 		end
 	end
 
 	local function applyStats()
 		if humanoid then
 			if slideRemaining == 0 then
-				humanoid.WalkSpeed = baseSpeed
+				humanoid.WalkSpeed = if enabled then baseSpeed else 0
 			end
 			humanoid.UseJumpPower = true
-			humanoid.JumpPower = jumpPower
+			humanoid.JumpPower = if enabled then jumpPower else 0
 		end
 	end
 
@@ -101,7 +102,7 @@ function MovementController.new(
 
 	local slidePressed = slideAction.Pressed:Connect(function()
 		local current = humanoid
-		if not current or current.Health <= 0 or not grounded(current)
+		if not enabled or not current or current.Health <= 0 or not grounded(current)
 			or current.MoveDirection.Magnitude < 0.1 or baseSpeed == 0
 			or slideRemaining > 0 or cooldownRemaining > 0
 			or UserInputService:GetFocusedTextBox() then
@@ -130,6 +131,11 @@ function MovementController.new(
 			stopSlide()
 			return
 		end
+		if not enabled then
+			current:Move(Vector3.zero, false)
+			current.Jump = false
+			return
+		end
 		cooldownRemaining = math.max(0, cooldownRemaining - dt)
 		local onGround = grounded(current)
 		if slideRemaining > 0 then
@@ -155,6 +161,20 @@ function MovementController.new(
 	end
 
 	return {
+		setEnabled = function(value: boolean)
+			if enabled == value then
+				return
+			end
+			enabled = value
+			context.Enabled = value
+			stopSlide()
+			applyStats()
+			if value then
+				lastState = nil
+			else
+				publish("Idle", Vector3.zero, 0)
+			end
+		end,
 		destroy = function()
 			destroyed = true
 			stopSlide()

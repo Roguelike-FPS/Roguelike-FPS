@@ -1,0 +1,73 @@
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Interfaces = require(Shared:WaitForChild("Interfaces"))
+local Types = require(Shared:WaitForChild("Types"))
+
+local AugmentController = {}
+
+function AugmentController.new(playerId: Types.PlayerId, network: Interfaces.ClientNetwork)
+	local state: Types.MatchState? = nil
+	local offer: Types.AugmentOffer? = nil
+	local selectedOfferId: string? = nil
+	local owned: { Types.OwnedAugment } = {}
+
+	local disconnectMatch = network.match.state.subscribe(function(nextState)
+		state = nextState
+		if nextState.phase ~= "AugmentSelection" then
+			offer = nil
+			selectedOfferId = nil
+		end
+		if nextState.phase == "Waiting" then
+			owned = {}
+		end
+	end)
+	local disconnectOffer = network.augment.offer.subscribe(function(nextOffer)
+		offer = nextOffer
+		selectedOfferId = nil
+	end)
+	local disconnectPlayer = network.player.subscribe(function(player)
+		if player.playerId == playerId then
+			owned = player.augments
+		end
+	end)
+
+	local function availableOffer(): Types.AugmentOffer?
+		local current = state
+		local pending = offer
+		if not current or current.phase ~= "AugmentSelection" or not current.round
+			or current.round.loser ~= playerId or not pending or pending.roundNumber ~= current.round.number
+			or selectedOfferId == pending.id then
+			return nil
+		end
+		return pending
+	end
+
+	return {
+		getOwned = function()
+			return owned
+		end,
+		getOffer = availableOffer,
+		select = function(id: string): boolean
+			local pending = availableOffer()
+			if not pending then
+				return false
+			end
+			for _, choice in pending.choices do
+				if choice.id == id then
+					selectedOfferId = pending.id
+					network.augment.select.send({ offerId = pending.id, augmentId = id })
+					return true
+				end
+			end
+			return false
+		end,
+		destroy = function()
+			disconnectMatch()
+			disconnectOffer()
+			disconnectPlayer()
+		end,
+	}
+end
+
+return AugmentController

@@ -12,7 +12,9 @@ local RENDER_STEP = "DuelCamera"
 function CameraController.new(player: Player)
 	local previousMode = player.CameraMode
 	local previousMouseIcon = UserInputService.MouseIconEnabled
+	local previousMinZoom = player.CameraMinZoomDistance
 	local sliding = false
+	local combatMode = true
 	local offset = Vector3.zero
 	local lastHumanoid: Humanoid? = nil
 	local initialFov = if workspace.CurrentCamera then workspace.CurrentCamera.FieldOfView else NORMAL_FOV
@@ -44,12 +46,22 @@ function CameraController.new(player: Player)
 	end)
 
 	return {
+		setCombatMode = function(value: boolean)
+			combatMode = value
+			player.CameraMode = if value then Enum.CameraMode.LockFirstPerson else Enum.CameraMode.Classic
+			player.CameraMinZoomDistance = if value then previousMinZoom else math.min(6, player.CameraMaxZoomDistance)
+			UserInputService.MouseIconEnabled = not value
+			if not combatMode then
+				sliding = false
+			end
+		end,
 		setSliding = function(value: boolean)
-			sliding = value
+			sliding = value and combatMode
 		end,
 		destroy = function()
 			RunService:UnbindFromRenderStep(RENDER_STEP)
 			player.CameraMode = previousMode
+			player.CameraMinZoomDistance = previousMinZoom
 			UserInputService.MouseIconEnabled = previousMouseIcon
 			if lastHumanoid then
 				lastHumanoid.CameraOffset = Vector3.zero

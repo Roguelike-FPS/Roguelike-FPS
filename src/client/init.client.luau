@@ -6,21 +6,41 @@ if RunService:IsStudio() then
 	local mock = require(script.mocks.MockSession)
 	local MockData = require(script.mocks.MockData)
 	local MockSmoke = require(script.mocks.MockSmoke)
-	local CameraController = require(script.controllers.CameraController)
-	local MovementController = require(script.controllers.MovementController)
-	local CombatController = require(script.controllers.CombatController)
-	local CombatEffects = require(script.services.CombatEffects)
-	local CombatHud = require(script.ui.CombatHud)
 	local MockCombat = require(script.mocks.MockCombat)
+	local MockMatch = require(script.mocks.MockMatch)
+	local ClientSession = require(script.ClientSession)
+	local UserInputService = game:GetService("UserInputService")
 	local player = Players.LocalPlayer
 	local data = MockData.new(player.UserId)
 
 	MockSmoke.run(mock.network, mock, data)
-	local camera = CameraController.new(player)
-	MovementController.new(player, mock.network.movement, mock.network.player, camera.setSliding)
-	mock.emit.player(data.player)
-	CombatController.new(mock.network.combat)
-	CombatEffects.new(player, mock.network.combat)
-	CombatHud.new(player:WaitForChild("PlayerGui") :: PlayerGui, mock.network.combat.weapon)
-	MockCombat.start(player, mock, data.weapon, data.projectile)
+	local client = ClientSession.new(player, mock.network)
+	local match, augment = client.match, client.augment
+	local mockCombat = MockCombat.start(player, mock, data.weapon, data.projectile)
+	local mockMatch = MockMatch.start(mock, data, mockCombat.reset)
+
+	-- Studio development controls until the lobby and augment UI are implemented.
+	local function selectChoice(index: number)
+		local offer = augment.getOffer()
+		local choice = offer and offer.choices[index]
+		if choice then
+			augment.select(choice.id)
+		end
+	end
+	local actions = {
+		[Enum.KeyCode.M] = match.joinQueue,
+		[Enum.KeyCode.N] = match.cancelQueue,
+		[Enum.KeyCode.K] = function() mockMatch.finishRound(true) end,
+		[Enum.KeyCode.L] = function() mockMatch.finishRound(false) end,
+		[Enum.KeyCode.One] = function() selectChoice(1) end,
+		[Enum.KeyCode.Two] = function() selectChoice(2) end,
+		[Enum.KeyCode.Three] = function() selectChoice(3) end,
+	}
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		local action = actions[input.KeyCode]
+		if action and not gameProcessed and not UserInputService:GetFocusedTextBox() then
+			action()
+		end
+	end)
+	print("[MockMatch] M: join / N: cancel / K: win / L: lose / 1-3: select augment")
 end

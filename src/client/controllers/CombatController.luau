@@ -10,6 +10,7 @@ local CombatController = {}
 function CombatController.new(combat: Interfaces.ClientCombat)
 	local player = Players.LocalPlayer
 	local weapon: Types.WeaponState? = nil
+	local enabled = true
 	local disconnectWeapon = combat.weapon.subscribe(function(state)
 		weapon = state
 	end)
@@ -35,7 +36,7 @@ function CombatController.new(combat: Interfaces.ClientCombat)
 	local function canAct(): boolean
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-		return humanoid ~= nil and humanoid.Health > 0 and UserInputService:GetFocusedTextBox() == nil
+		return enabled and humanoid ~= nil and humanoid.Health > 0 and UserInputService:GetFocusedTextBox() == nil
 	end
 
 	local firePressed = fire.Pressed:Connect(function()
@@ -53,6 +54,10 @@ function CombatController.new(combat: Interfaces.ClientCombat)
 	end)
 
 	return {
+		setEnabled = function(value: boolean)
+			enabled = value
+			context.Enabled = value
+		end,
 		destroy = function()
 			disconnectWeapon()
 			firePressed:Disconnect()

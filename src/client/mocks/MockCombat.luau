@@ -17,6 +17,7 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 	local originalFire = mock.network.combat.fire.send
 	local originalReload = mock.network.combat.reload.send
 	local running = true
+	local roundGeneration = 0
 
 	local function publishWeapon()
 		mock.emit.weapon(table.clone(weapon))
@@ -27,10 +28,11 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 			return
 		end
 		weapon.reloading = true
+		local generation = roundGeneration
 		publishWeapon()
 		print("[MockCombat] Reload started")
 		task.delay(RELOAD_TIME, function()
-			if not running then
+			if not running or generation ~= roundGeneration then
 				return
 			end
 			weapon.ammo = magazineSize
@@ -102,11 +104,20 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 	end
 
 	publishWeapon()
-	return function()
-		running = false
-		mock.network.combat.fire.send = originalFire
-		mock.network.combat.reload.send = originalReload
-	end
+	return {
+		reset = function()
+			roundGeneration += 1
+			lastFire = -math.huge
+			weapon.ammo = magazineSize
+			weapon.reloading = false
+			publishWeapon()
+		end,
+		destroy = function()
+			running = false
+			mock.network.combat.fire.send = originalFire
+			mock.network.combat.reload.send = originalReload
+		end,
+	}
 end
 
 return MockCombat
