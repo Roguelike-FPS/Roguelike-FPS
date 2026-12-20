@@ -3,12 +3,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local MockNetwork = require(script.Parent.MockNetwork)
 local MockData = require(script.Parent.MockData)
+local MockAugments = require(script.Parent.MockAugments)
 
 local MockMatch = {}
 
 local WINS_REQUIRED = 3
 local COUNTDOWN_SECONDS = 3
 local OFFER_SECONDS = 15
+local OFFER_ROTATION = {
+	{ "Shotgun", "Health", "MoveSpeed" },
+	{ "JumpPower", "FireRate", "ReloadSpeed" },
+	{ "Health", "MoveSpeed", "JumpPower" },
+	{ "FireRate", "ReloadSpeed", "Shotgun" },
+}
 
 -- This mock drives the existing client contract for local development.
 function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), resetWeapon: () -> ())
@@ -50,16 +57,10 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 	end
 
 	local function publishPlayer(alive: boolean?)
-		local stats = table.clone(data.player.stats)
+		local stats = MockAugments.playerStats(data.player.stats, owned)
 		local snapshot: { Types.OwnedAugment } = {}
 		for _, augment in owned do
 			table.insert(snapshot, table.clone(augment))
-			if augment.id == "Health" then
-				stats.maxHealth += 20 * augment.level
-				stats.health = stats.maxHealth
-			elseif augment.id == "MoveSpeed" then
-				stats.moveSpeed += 2 * augment.level
-			end
 		end
 		if alive == false then
 			stats.health = 0
@@ -142,14 +143,15 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 				end)
 			else
 				local choices: { Types.OwnedAugment } = {}
-				for _, candidate in data.offer.choices do
+				local candidates = OFFER_ROTATION[(roundNumber - 1) % #OFFER_ROTATION + 1]
+				for _, id in candidates do
 					local level = 1
 					for _, augment in owned do
-						if augment.id == candidate.id then
+						if augment.id == id then
 							level = augment.level + 1
 						end
 					end
-					table.insert(choices, { id = candidate.id, level = level })
+					table.insert(choices, { id = id, level = level })
 				end
 				local offer: Types.AugmentOffer = {
 					id = string.format("mock-offer-%d-%d", session, roundNumber),
@@ -159,7 +161,7 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 				pendingOffer = offer
 				publish("AugmentSelection")
 				mock.emit.augmentOffer(offer)
-				print("[MockMatch] Select augment: 1 Shotgun / 2 Health / 3 MoveSpeed")
+				print(string.format("[MockMatch] Select augment: 1 %s / 2 %s / 3 %s", choices[1].id, choices[2].id, choices[3].id))
 				task.delay(OFFER_SECONDS, function()
 					if currentSession == session and pendingOffer == offer then
 						startRound()

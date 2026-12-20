@@ -9,6 +9,7 @@ if RunService:IsStudio() then
 	local MockCombat = require(script.mocks.MockCombat)
 	local MockMatch = require(script.mocks.MockMatch)
 	local MockSpectator = require(script.mocks.MockSpectator)
+	local MockPlayerStats = require(script.mocks.MockPlayerStats)
 	local ClientSession = require(script.ClientSession)
 	local UserInputService = game:GetService("UserInputService")
 	local player = Players.LocalPlayer
@@ -18,7 +19,8 @@ if RunService:IsStudio() then
 	local spectator = MockSpectator.new(player, data.match.players[2])
 	local client = ClientSession.new(player, mock.network, spectator.resolve)
 	local match, augment = client.match, client.augment
-	local mockCombat = MockCombat.start(player, mock, data.weapon, data.projectile)
+	local mockCombat = MockCombat.start(player, mock, data.weapon, data.weaponDefinition)
+	MockPlayerStats.start(player, mock.network.player)
 	local mockMatch = MockMatch.start(mock, data, mockCombat.reset)
 
 	-- Studio development controls until the lobby and augment UI are implemented.
