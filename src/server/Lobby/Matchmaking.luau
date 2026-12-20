@@ -1,6 +1,9 @@
 --!strict
 -- 순수 짝짓기: 먼저 온 순서로 둘씩. 점유된 항목·같은 사람은 제외.
-export type QueueEntry = { userId: number, jobId: string, joinedAt: number, claimedBy: string? }
+local Paths = require(script:FindFirstAncestor("Server").Common.Paths)
+local StoreTypes = require(Paths.Common.Store.StoreTypes)
+
+export type QueueEntry = StoreTypes.QueueEntry
 
 local Matchmaking = {}
 
