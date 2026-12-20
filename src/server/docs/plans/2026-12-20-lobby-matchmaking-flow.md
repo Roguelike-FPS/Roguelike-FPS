@@ -4,19 +4,23 @@
 
 **Goal:** 한 Roblox 게임 안의 로비 장소와 경기 장소를 이어, 랜덤매칭·커스텀 방(코드/초대/방장 맵 선택/재대결)으로 두 사람을 같은 예약 경기 서버에 보내고, 경기(임시 항복 버튼으로 종료)가 끝나면 로비로 돌려보낸다.
 
-**Architecture:** 서버 로직은 모두 `src/server`의 ModuleScript로 두고 두 장소에 같이 싣는다. 장소별로 다른 것은 진입 스크립트(`src/places/<장소>/main.server.luau`)와 클라이언트뿐이다. 서버 간 공유 상태는 MemoryStore를 감싼 `Store` 계약 하나로만 접근하고, 서비스들은 Store·시계·지연 실행·텔레포트를 주입받아 Studio 단위 테스트에서 가짜로 바꿔 끼운다.
+**Architecture:** 서버 코드는 모두 `src/server` 안에 둔다: 두 장소 공통은 `Common/`, 로비 장소는 `Lobby/`, 경기 장소는 `Match/`(각각 `init.server.luau`가 진입점), 테스트는 `Tests/`. `lobby.project.json`은 Common+Lobby를, `match.project.json`은 Common+Match를 싣고, 두 파일 모두 Shared·Client는 기존 폴더(`src/shared`, `src/client`) 그대로 가리킨다. 서버 간 공유 상태는 MemoryStore를 감싼 `Store` 계약 하나로만 접근하고, 서비스들은 Store·시계·지연 실행·텔레포트를 주입받아 Studio 단위 테스트에서 가짜로 바꿔 끼운다.
 
 **Tech Stack:** Luau(`--!strict`), Rojo 7.7.1, StyLua 2.6.0, selene 0.33.0, Roblox TeleportService / MemoryStoreService / SocialService, Roblox Studio MCP(`execute_luau`)로 테스트 실행.
 
-**Spec:** `docs/superpowers/specs/2026-12-20-lobby-matchmaking-flow-design.md`
+**Spec:** `src/server/docs/specs/2026-12-20-lobby-matchmaking-flow-design.md`
 
 ## Global Constraints
 
+- 작업 전에 `src/server/AGENTS.md`(서버 작업 지시서)를 읽는다. 아래 세 줄이 그 핵심이다.
+- **`src/client/`와 Studio 클라이언트 쪽은 절대 수정하지 않는다**(희재 담당). 개발용 조작은 서버 전용(채팅 명령 + 서버가 만든 상태 표시)으로만.
+- **`src/shared/`는 수정 전 사용자 승인 필수.** 승인 전에는 Shared를 건드리는 단계에서 멈추고 묻는다. 원칙은 추가만(기존 이름·타입 변경·삭제 금지). `stylua`는 `src/server`에만 돌린다.
+- 공용 설정 파일(`.gitignore` 등)은 건드리지 않는다. 개인 무시 설정은 `.git/info/exclude`.
 - 브랜치 `design/lobby-matchmaking`에서 작업한다. `main`에 직접 커밋·push 금지. push와 PR은 사용자 확인 후.
 - 예약 서버 ID는 `HttpService:GenerateGUID(false)`. `TeleportService:ReserveServer`, `TeleportOptions.ShouldReserveServer`, `ReservedServerAccessCode`는 쓰지 않는다(폐지 예정). 이동은 `TeleportService:TeleportAsync` + `TeleportOptions.ReservedServerId` / `ServerInstanceId`.
 - 경기 정보·방 정보는 텔레포트 데이터로 믿지 않는다. 공용 저장소(Store)에서 읽는다. 텔레포트 데이터는 쓰지 않는다.
 - 장소 ID를 코드에 박지 않는다. `PlaceConfig`만 장소 ID를 안다.
-- 시간 값(초) — `src/shared/FlowConfig.luau`에 그대로:
+- 시간 값(초) — `src/server/Common/FlowConfig.luau`에 그대로:
   `QUEUE_ENTRY_TTL=60, QUEUE_REFRESH_INTERVAL=20, LEADER_LOCK_TTL=10, MATCHMAKER_INTERVAL=1.5, INBOX_POLL_INTERVAL=1.5, ASSIGNMENT_TTL=60, MATCH_RECORD_TTL=3600, ROOM_REGISTRY_TTL=120, ROOM_REGISTRY_REFRESH=60, PENDING_JOIN_TTL=60, RESTORE_TTL=120, HOST_WAIT=120, ARRIVAL_TIMEOUT=30, TELEPORT_RETRIES=2, FLOODED_WAIT=15, RESULT_SCREEN_TIME=5`
   그 밖에 `ROOM_CODE_LENGTH=6, ROOM_CODE_ALPHABET="ABCDEFGHJKMNPQRSTUVWXYZ23456789", MAX_ROOM_PLAYERS=2, QUEUE_READ_LIMIT=50, HOST_RECHECK_INTERVAL=5` (마지막 둘은 스펙 8절이 구현자에게 맡긴 값을 계획에서 정한 것).
 - 스펙과 다른 점(계획 결정): 방 복원 기록은 스펙 4.7의 "코드 → 기록" 대신 **두 사람 각각의 userId → 같은 기록**으로 저장한다. 도착한 로비 서버는 사람만 알고 코드는 모르기 때문(스펙 8절: 키 이름은 구현자 몫).
@@ -24,8 +28,8 @@
 - 서비스 코드는 `Player`에서 `UserId`만 읽는다(테스트에서 `{UserId = 1} :: any`로 대체 가능해야 함). 이름·화면 등은 주입된 send 함수가 처리.
 - 테스트는 양보(yield)하면 안 된다: 테스트 안에서 `task.wait`, `WaitForChild`, 실제 MemoryStore/Teleport 호출 금지. 지연은 `FakeScheduler`로.
 - Store 실제 구현은 어떤 오류에서도 throw하지 않는다(`pcall` 후 `warn`, 실패값 반환).
-- 화면 문구는 한국어. 개발용 UI(`Dev*Ui`)는 임시이며 희재님 UI로 교체될 것 — 파일 첫 줄에 `-- TEMP: 클라이언트 담당 UI로 교체 예정`.
-- 게이트: `export PATH="$HOME/.rokit/bin:$PATH"; stylua --check src tests && selene src tests` 통과, Studio 테스트 결과 첫 줄이 `N passed, 0 failed`.
+- 화면 문구는 한국어. 개발용 조작(`Lobby/DevCommands`, `Match/DevCommands`)은 서버 전용 임시 도구다 — 파일 첫 줄에 `-- TEMP: 클라이언트 UI가 붙기 전까지 쓰는 서버 전용 테스트 명령`. Studio Play와 게시된 개인 테스트 게임에서만 켠다(`RunService:IsStudio()` 또는 `PlaceConfig`에 적힌 개인 테스트 게임).
+- 게이트: `export PATH="$HOME/.rokit/bin:$PATH"; stylua --check src/server && selene src/server` 통과, Studio 테스트 결과 첫 줄이 `N passed, 0 failed`.
 
 ## Review Focus
 
@@ -40,122 +44,70 @@
 ## File Structure
 
 ```
-lobby.project.json            Rojo: 로비 장소 (Shared, Server, Main=lobby, Tests, Client=lobby)
-match.project.json            Rojo: 경기 장소 (Shared, Server, Main=match, Tests, Client=match)
-.gitattributes                *.luau / *.lua 줄바꿈 LF 고정
-src/shared/                   → ReplicatedStorage.Shared (두 장소, 클라이언트도 읽음)
-  Types.luau Net.luau Interfaces.luau   (수정: DTO 추가)
-  FlowConfig.luau              시간·코드 상수
-  Remotes.luau                 Net 이름 → RemoteEvent (서버는 생성, 클라이언트는 대기)
-  MapCatalog.luau              맵 목록표 (Map1~3)
-  RoomCode.luau                6자리 방 코드 생성·정규화
-src/server/                   → ServerScriptService.Server (두 장소, ModuleScript만)
-  Paths.luau                   Shared 폴더 위치 (테스트 복제본이면 복제본 Shared)
-  PlaceConfig.luau             GameId → {lobby, match} 장소 ID
-  MatchRecord.luau             경기 기록 형식·검증
-  Teleporter.luau              TeleportAsync 감싸기 (재시도, Flooded 대기)
-  Store/StoreTypes.luau        Store 계약 타입
-  Store/MemoryStoreBackend.luau  Store 실제 구현
-  Lobby/Matchmaking.luau       순수 짝짓기
-  Lobby/LobbyActivity.luau     한 사람 한 상태 규칙 + 추적기
-  Lobby/RoomRules.luau         순수 방 상태 규칙
-  Lobby/Matchmaker.luau        매칭 담당 1회 처리(tick)
-  Lobby/QueueService.luau      대기열 등록·취소·갱신·우편함
-  Lobby/RoomService.luau       방 생성·입장·맵·시작·복원
-  Match/MapLoader.luau         Maps 폴더에서 맵 꺼내기·스폰 위치
-  Match/MatchFlow.luau         도착·시작·항복·퇴장·종료·복귀
-src/places/lobby/main.server.luau   → ServerScriptService.Main (로비) 서비스 연결
-src/places/lobby/client/            → StarterPlayerScripts.Client (로비) init + DevLobbyUi
-src/places/match/main.server.luau   → ServerScriptService.Main (경기)
-src/places/match/client/            → StarterPlayerScripts.Client (경기) init + DevMatchUi
-tests/                        → ServerStorage.Tests (두 장소)
-  init.luau                    러너
-  Fakes/FakeScheduler.luau Fakes/FakeStore.luau
-  *.spec.luau
+lobby.project.json   Rojo 로비 장소: Shared←src/shared, Server{Common, Lobby}, Tests, Client←src/client
+match.project.json   Rojo 경기 장소: Shared←src/shared, Server{Common, Match}, Tests, Client←src/client
+src/shared/          (승인 후 추가만) Types·Net·Interfaces 추가 항목, MapCatalog.luau(맵 목록표 Map1~3)
+src/server/          → ServerScriptService.Server (Folder)
+  AGENTS.md CLAUDE.md          서버 작업 지시서 (Rojo에 안 실림)
+  docs/specs docs/plans        설계서·계획서 (Rojo에 안 실림)
+  Common/                      두 장소 공통 (ModuleScript만)
+    Paths.luau                 Shared·Server·Common 위치 (테스트 복제본이면 복제본)
+    FlowConfig.luau            시간·코드 상수
+    Remotes.luau               Net 이름 → RemoteEvent (서버가 생성)
+    RoomCode.luau              6자리 방 코드 생성·정규화
+    PlaceConfig.luau           GameId → {lobby, match} 장소 ID
+    MatchRecord.luau           경기 기록 형식·검증
+    Teleporter.luau            TeleportAsync 감싸기 (재시도, Flooded 대기)
+    ChatCommands.luau          서버 전용 개발용 채팅 명령 등록 + 상태 표시 (TEMP)
+    Store/StoreTypes.luau Store/MemoryStoreBackend.luau
+  Lobby/                       로비 장소
+    init.server.luau           진입: 서비스 생성·연결·루프
+    Matchmaking.luau LobbyActivity.luau RoomRules.luau Matchmaker.luau QueueService.luau RoomService.luau
+    DevCommands.luau           로비 명령 (/매칭 /취소 /방 /입장 /맵 /시작 /나가기) (TEMP)
+  Match/                       경기 장소
+    init.server.luau           진입
+    MapLoader.luau MatchFlow.luau
+    DevCommands.luau           경기 명령 (/항복) (TEMP)
+  Tests/                       → ServerStorage.Tests (두 장소)
+    init.luau                  러너 (그 장소에 없는 영역의 스펙은 SKIP)
+    Fakes/FakeScheduler.luau Fakes/FakeStore.luau
+    Common/*.spec.luau Lobby/*.spec.luau Match/*.spec.luau
 ```
-삭제: `default.project.json`, `src/server/init.server.luau`, `src/client/`, `src/shared/Hello.luau`.
-경기 장소의 `ServerStorage.Maps`는 Rojo가 관리하지 않는다(Studio에서 맵 작업).
+삭제: `default.project.json`(두 프로젝트 파일로 대체), `src/server/init.server.luau`(서버 Hello world).
+`src/client/`, `src/shared/`의 기존 파일은 건드리지 않는다. 경기 장소의 `ServerStorage.Maps`는 Rojo가 관리하지 않는다.
 
 ---
 
-### Task 1: 장소 분리 구조와 테스트 러너
+### Task 1: 장소 분리 구조, 지시서, 테스트 러너
 
 **Files:**
-- Create: `lobby.project.json`, `match.project.json`, `.gitattributes`, `src/server/Paths.luau`, `src/places/lobby/main.server.luau`, `src/places/lobby/client/init.client.luau`, `src/places/match/main.server.luau`, `src/places/match/client/init.client.luau`, `tests/init.luau`, `tests/Smoke.spec.luau`
-- Modify: `.gitignore` (추가: `.superpowers/`, `build/`)
-- Delete: `default.project.json`, `src/server/init.server.luau`, `src/client/init.client.luau`, `src/shared/Hello.luau`
+- Create: `lobby.project.json`, `match.project.json`, `src/server/AGENTS.md`, `src/server/CLAUDE.md`(`@AGENTS.md`), `src/server/Common/Paths.luau`, `src/server/Lobby/init.server.luau`, `src/server/Match/init.server.luau`, `src/server/Tests/init.luau`, `src/server/Tests/Common/Smoke.spec.luau`
+- Move: `docs/superpowers/{specs,plans}` → `src/server/docs/{specs,plans}`
+- Delete: `default.project.json`, `src/server/init.server.luau`
 
 **Interfaces:**
 - Produces:
-  - 러너 `require(ServerStorage.Tests:Clone())() -> string` — 첫 줄 `"<N> passed, <M> failed"`, 이후 실패마다 `"FAIL <스펙>: <테스트>: <메시지>"`.
-  - 스펙 모듈 형태: `return function(ctx: { Shared: Folder, Server: Folder, Fakes: Folder }, t: T)`; `t.test(name: string, fn: () -> ())`, `t.eq(actual: any, expected: any, label: string?)`, `t.ok(cond: any, label: string?)`.
-  - `Paths.Shared: Folder` — 테스트 복제본 안이면 복제본의 Shared, 아니면 `ReplicatedStorage.Shared`. 서버 모듈은 Shared를 반드시 `require(script:FindFirstAncestor("Server").Paths).Shared`로 찾는다.
+  - 러너 `require(ServerStorage.Tests:Clone())() -> string` — 첫 줄 `"<N> passed, <M> failed"`, 이후 실패마다 `"FAIL <스펙>: <테스트>: <메시지>"`, 건너뛴 영역이 있으면 `"SKIP <영역> (이 장소에 없음)"`.
+  - 스펙 모듈 형태: `return function(ctx: { Shared: Instance, Server: Folder, Fakes: Folder }, t: T)`; `t.test(name, fn)`, `t.eq(actual, expected, label?)`, `t.ok(cond, label?)`. `ctx.Server`에는 `Common`과 그 장소의 `Lobby` 또는 `Match`가 있다.
+  - `Paths.Shared`, `Paths.Server`, `Paths.Common` — 서버 모듈은 반드시 `require(script:FindFirstAncestor("Server").Common.Paths)`로 찾는다.
 
-- [ ] **Step 1: 프로젝트 파일 작성**
-
-`lobby.project.json`:
-```json
-{
-  "name": "Roguelike-FPS-Lobby",
-  "tree": {
-    "$className": "DataModel",
-    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
-    "ServerScriptService": {
-      "Server": { "$path": "src/server" },
-      "Main": { "$path": "src/places/lobby/main.server.luau" }
-    },
-    "ServerStorage": { "Tests": { "$path": "tests" } },
-    "StarterPlayer": { "StarterPlayerScripts": { "Client": { "$path": "src/places/lobby/client" } } }
-  }
-}
-```
-`match.project.json`: 같은 모양, `name`은 `"Roguelike-FPS-Match"`, `Main`은 `src/places/match/main.server.luau`, `Client`는 `src/places/match/client`.
-`.gitattributes`: `*.luau text eol=lf` / `*.lua text eol=lf`. 진입 스크립트와 클라이언트 init은 `print("[Lobby] main")` 같은 한 줄로 시작.
-
-- [ ] **Step 2: 러너와 스모크 테스트 작성**
-
-러너는 `ReplicatedStorage.Shared`와 `ServerScriptService.Server`, 자기 자신(Tests 복제본)의 `Fakes`를 `_TestRun` 폴더(ServerStorage 아래, 끝나면 Destroy)에 복제한 뒤, Tests 복제본 안에서 이름이 `.spec`으로 끝나는 ModuleScript를 각각 `pcall(require)` → `spec(ctx, t)`로 실행한다. 테스트 하나마다 `pcall`. require 캐시를 피하려고 매번 복제한다.
-
-`tests/Smoke.spec.luau`:
-```lua
-return function(ctx, t)
-	t.test("러너가 돈다", function()
-		t.eq(1 + 1, 2)
-	end)
-	t.test("서버 모듈은 테스트 복제본의 Shared를 본다", function()
-		local Paths = require((ctx.Server :: any).Paths)
-		t.ok(Paths.Shared == ctx.Shared, "Paths.Shared가 복제본이어야 함")
-	end)
-end
-```
-
-- [ ] **Step 3: 빌드와 린트 확인**
-
-Run: `export PATH="$HOME/.rokit/bin:$PATH"; rojo build lobby.project.json -o build/lobby.rbxl && rojo build match.project.json -o build/match.rbxl && stylua src tests && stylua --check src tests && selene src tests`
-Expected: 두 빌드 성공, `0 errors`.
-
-- [ ] **Step 4: Studio에 연결하고 테스트 실행**
-
-VS Code가 띄운 기존 `default.project.json` Rojo 서버를 끄고 `rojo serve lobby.project.json --port 34872`를 백그라운드로 띄운다. 사용자의 **개인 테스트 게임(로비가 될 시작 장소)** 이 Studio에 열려 있어야 한다. 사용자에게 Rojo 창에서 **Connect**를 눌러 달라고 한다.
-⚠️ 연결하면 그 장소의 예전 `ServerScriptService.Server`, `ReplicatedStorage.Shared`, `StarterPlayerScripts.Client`(권총 3선승 버전)가 새 코드로 바뀐다. 예전 코드는 예전 공용 게임에 남아 있다 — 연결 전에 사용자에게 한 번 알린다.
-Run (Studio MCP `execute_luau`, Edit): `return require(game.ServerStorage.Tests:Clone())()`
-Expected: `2 passed, 0 failed`
-
-- [ ] **Step 5: 커밋**
-
-```bash
-git add -A lobby.project.json match.project.json .gitattributes .gitignore src tests default.project.json
-git commit -m "chore: 로비·경기 장소 분리 구조와 Studio 테스트 러너"
-```
+- [ ] **Step 1: 프로젝트 파일·폴더·지시서 작성** — 위 File Structure의 매핑 그대로. 진입 스크립트는 `print("[Lobby] server main")` 한 줄로 시작.
+- [ ] **Step 2: 러너와 스모크 테스트 작성** — 러너는 `ReplicatedStorage.Shared`, `ServerScriptService.Server`, 자기 `Fakes`를 `ServerStorage._TestRun`에 복제하고, `Tests/<영역>` 중 `_TestRun.Server`에 같은 이름 폴더가 있는 영역의 `.spec`만 실행한다. Smoke 스펙: `1+1==2`, `Paths.Shared == ctx.Shared`, `Paths.Server == ctx.Server`.
+- [ ] **Step 3: 빌드와 린트** — Run: `rojo build lobby.project.json -o build/lobby.rbxl && rojo build match.project.json -o build/match.rbxl && stylua src/server && stylua --check src/server && selene src/server` → Expected: 두 빌드 성공, `0 errors`.
+- [ ] **Step 4: Studio 연결과 테스트** — VS Code가 띄운 Rojo 서버(34872)는 건드리지 않는다. `rojo serve lobby.project.json --port 34873`을 백그라운드로 띄우고 사용자에게 개인 테스트 게임(로비 장소)에서 포트 34873으로 Connect를 요청한다. 연결 뒤 예전 동기화로 남은 `ServerScriptService` 아래 여분 객체가 있으면 사용자에게 알리고 정리한다.
+  Run (Studio MCP `execute_luau`, Edit): `return require(game.ServerStorage.Tests:Clone())()` → Expected: `2 passed, 0 failed` + `SKIP Lobby`가 아닌 `SKIP Match (이 장소에 없음)`.
+- [ ] **Step 5: 커밋** — 경로를 지정해 커밋(`git add -- lobby.project.json match.project.json default.project.json src/server docs`), 메시지 `chore: 로비·경기 장소 분리 구조, 서버 작업 지시서, Studio 테스트 러너`.
 
 ---
 
-### Task 2: 공용 약속(DTO)·Remotes·FlowConfig
+### Task 2: 공용 약속(DTO) 추가·Remotes·FlowConfig
+
+> **승인 관문:** 이 작업의 Shared 변경(Types·Net·Interfaces 추가, Task 3의 `MapCatalog`)은 사용자 승인 후에만 한다. 승인이 없으면 이 작업에서 멈추고 아래 Produces 목록을 그대로 보여 주며 묻는다. 승인 내용은 원장에 `Task 2: approved shared additions — <날짜, 범위>`로 남긴다.
 
 **Files:**
-- Modify: `src/shared/Types.luau`, `src/shared/Net.luau`, `src/shared/Interfaces.luau`
-- Create: `src/shared/FlowConfig.luau`, `src/shared/Remotes.luau`
-- Test: `tests/Contracts.spec.luau`
+- Modify (승인 후, 추가만): `src/shared/Types.luau`, `src/shared/Net.luau`, `src/shared/Interfaces.luau`
+- Create: `src/server/Common/FlowConfig.luau`, `src/server/Common/Remotes.luau`
+- Test: `src/server/Tests/Common/Contracts.spec.luau`
 
 **Interfaces:**
 - Produces (Types, 스펙 6절 그대로):
@@ -164,15 +116,15 @@ git commit -m "chore: 로비·경기 장소 분리 구조와 Studio 테스트 �
   - `RoomNoticeKind = "JoinFailed" | "Closed" | "WaitingForHost"`, `RoomNoticeReason = "NotFound" | "Full" | "MoveFailed" | "HostLeft" | "HostTimeout"`, `RoomNotice = { kind: RoomNoticeKind, reason: RoomNoticeReason? }`
   - `MapInfo = { id: string, name: string, thumbnail: string }`
 - Produces (Net): 요청 `SelectRoomMap: string`, `StartRoom: nil`, `Surrender: nil`; 메시지 `QueueState: Types.QueueState`, `RoomNotice: Types.RoomNotice`; `EventName`과 이름 목록에 다섯 개 추가. Net 모듈은 여전히 얼린 이름 배열을 반환.
-- Produces (Interfaces): `queue = { join, leave, state: QueueState }` 묶음 신설(`match.join/leave`를 여기로 이동, `match.state`는 유지), `room`에 `selectMap: Command<string>`, `start: Command<nil>`, `notice: Event<RoomNotice>`, `match`에 `surrender: Command<nil>` (클라이언트·서버 양쪽 타입).
+- Produces (Interfaces, **추가만** — 기존 `match.join/leave/state`는 그대로 둔다): `match`에 `queue: Event<QueueState>`, `room`에 `selectMap: Command<string>`, `start: Command<nil>`, `notice: Event<RoomNotice>`, `match`에 `surrender: Command<nil>` (클라이언트·서버 양쪽 타입).
 - Produces: `FlowConfig` — Global Constraints의 상수 표를 그대로 담은 `table.freeze` 테이블.
-- Produces: `Remotes.get(name: Net.EventName): RemoteEvent` — 서버(`RunService:IsServer()`)는 `ReplicatedStorage.Remotes` 폴더와 이벤트를 없으면 만들고, 클라이언트는 `WaitForChild`. 알 수 없는 이름은 `error`.
+- Produces: `Remotes.get(name: Net.EventName): RemoteEvent` — `ReplicatedStorage.Remotes` 폴더와 이벤트를 없으면 만든다(서버 전용 모듈). 알 수 없는 이름은 `error`. 폴더 위치는 희재님과 합의 전 임시값 — 원장에 handoff로 남긴다.
 
-- [ ] **Step 1: 실패하는 테스트 작성** — `tests/Contracts.spec.luau`
+- [ ] **Step 1: 실패하는 테스트 작성** — `src/server/Tests/Common/Contracts.spec.luau`
 ```lua
 return function(ctx, t)
 	local Net = require((ctx.Shared :: any).Net)
-	local FlowConfig = require((ctx.Shared :: any).FlowConfig)
+	local FlowConfig = require((ctx.Server :: any).Common.FlowConfig)
 	t.test("새 이벤트 이름이 있다", function()
 		local set = {}
 		for _, n in Net do set[n] = true end
@@ -198,18 +150,18 @@ return function(ctx, t)
 end
 ```
 - [ ] **Step 2: 실행해 실패 확인** — `execute_luau` Edit: `return require(game.ServerStorage.Tests:Clone())()` → Expected: `FAIL Contracts.spec` (FlowConfig 없음 / 이름 없음)
-- [ ] **Step 3: Types·Net·Interfaces 수정, FlowConfig·Remotes 작성** (위 Interfaces 그대로)
+- [ ] **Step 3: (승인 확인 후) Types·Net·Interfaces에 추가, FlowConfig·Remotes 작성** (위 Interfaces 그대로, 기존 줄은 한 글자도 바꾸지 않는다 — `git diff src/shared`에 `-` 줄이 없어야 함)
 - [ ] **Step 4: 실행해 통과 확인** — Expected: `5 passed, 0 failed`; 린트 게이트 통과
 - [ ] **Step 5: 커밋** — `git commit -m "feat: 로비 흐름용 DTO(QueueState, RoomNotice 등)와 Remotes, FlowConfig"`
-- [ ] **Step 6: 인계 메모** — 원장(ledger)에 `Task 2: handoff — 스펙 6절 DTO를 희재님께 확인받을 것` 기록. 실행은 멈추지 않는다. 최종 메시지에 다시 알린다.
+- [ ] **Step 6: 인계 메모** — 원장(ledger)에 `Task 2: handoff — Shared 추가분과 RemoteEvent 위치(ReplicatedStorage.Remotes)를 희재님께 알릴 것` 기록. 실행은 멈추지 않는다. 최종 메시지에 다시 알린다.
 
 ---
 
 ### Task 3: 맵 목록표·방 코드·장소 설정·경기 기록
 
 **Files:**
-- Create: `src/shared/MapCatalog.luau`, `src/shared/RoomCode.luau`, `src/server/PlaceConfig.luau`, `src/server/MatchRecord.luau`
-- Test: `tests/MapCatalog.spec.luau`, `tests/RoomCode.spec.luau`, `tests/PlaceConfig.spec.luau`, `tests/MatchRecord.spec.luau`
+- Create: `src/shared/MapCatalog.luau`, `src/server/Common/RoomCode.luau`, `src/server/Common/PlaceConfig.luau`, `src/server/Common/MatchRecord.luau`
+- Test: `src/server/Tests/Common/MapCatalog.spec.luau`, `src/server/Tests/Common/RoomCode.spec.luau`, `src/server/Tests/Common/PlaceConfig.spec.luau`, `src/server/Tests/Common/MatchRecord.spec.luau`
 
 **Interfaces:**
 - Produces:
@@ -218,7 +170,7 @@ end
   - `MapCatalog.diff(folderNames: { string }): { missing: { string }, extra: { string } }` (목록표 기준 정렬된 결과)
   - `RoomCode.generate(rng: Random): string` — `FlowConfig.ROOM_CODE_LENGTH`자, 알파벳만
   - `RoomCode.normalize(input: any): string?` — 문자열이 아니면 nil, 앞뒤 공백 제거·대문자화 후 길이·알파벳이 맞을 때만 반환
-  - `type Places = { lobby: number, match: number }`; `PlaceConfig.resolve(tbl: { [number]: Places }, gameId: number): Places?`; `PlaceConfig.current(): Places?` (모듈 안 `PLACES` 표와 `game.GameId`; 처음엔 빈 표 + "Task 12에서 채움" 주석)
+  - `type Places = { lobby: number, match: number, devCommands: boolean? }` (개인 테스트 게임만 `devCommands = true`); `PlaceConfig.resolve(tbl: { [number]: Places }, gameId: number): Places?`; `PlaceConfig.current(): Places?` (모듈 안 `PLACES` 표와 `game.GameId`; 처음엔 빈 표 + "Task 12에서 채움" 주석)
   - `type Mode = "Random" | "Custom"`; `type MatchRecord = { matchId: string, serverId: string, mode: Mode, mapId: string, players: { A: number, B: number }, roomCode: string?, createdAt: number }` — **Custom이면 `players.A`가 방장**
   - `MatchRecord.validate(value: any): MatchRecord?`, `MatchRecord.sideOf(r: MatchRecord, userId: number): ("A" | "B")?`, `MatchRecord.opponentOf(r: MatchRecord, userId: number): number?`
 
@@ -264,7 +216,7 @@ t.eq(MatchRecord.validate("nope"), nil)
 
 **Files:**
 - Create: `src/server/Lobby/Matchmaking.luau`, `src/server/Lobby/LobbyActivity.luau`
-- Test: `tests/Matchmaking.spec.luau`, `tests/LobbyActivity.spec.luau`
+- Test: `src/server/Tests/Lobby/Matchmaking.spec.luau`, `src/server/Tests/Lobby/LobbyActivity.spec.luau`
 
 **Interfaces:**
 - Produces:
@@ -311,7 +263,7 @@ local tr = LobbyActivity.newTracker(); t.eq(tr:get(5), "Idle"); tr:set(5, "Queue
 
 **Files:**
 - Create: `src/server/Lobby/RoomRules.luau`
-- Test: `tests/RoomRules.spec.luau`
+- Test: `src/server/Tests/Lobby/RoomRules.spec.luau`
 
 **Interfaces:**
 - Consumes: `Types.Room` (Task 2)
@@ -355,8 +307,8 @@ t.eq(RoomRules.leave(r, 1), "Closed")
 ### Task 6: Store 계약, 가짜 Store, MemoryStore 구현
 
 **Files:**
-- Create: `src/server/Store/StoreTypes.luau`, `src/server/Store/MemoryStoreBackend.luau`, `tests/Fakes/FakeScheduler.luau`, `tests/Fakes/FakeStore.luau`
-- Test: `tests/StoreContract.spec.luau`
+- Create: `src/server/Common/Store/StoreTypes.luau`, `src/server/Common/Store/MemoryStoreBackend.luau`, `src/server/Tests/Fakes/FakeScheduler.luau`, `src/server/Tests/Fakes/FakeStore.luau`
+- Test: `src/server/Tests/Common/StoreContract.spec.luau`
 
 **Interfaces:**
 - Consumes: `Matchmaking.QueueEntry` (Task 4)
@@ -379,7 +331,7 @@ t.eq(RoomRules.leave(r, 1), "Closed")
 - Produces: `FakeStore.new(now: () -> number): Store` — 메모리 테이블 + 만료 시각
 - Produces: `MemoryStoreBackend.new(): Store` — 정렬 맵 `"LobbyQueue"`(키 `tostring(userId)`, 정렬 키 `joinedAt`), 해시 맵 `"Locks"`, `"Inbox"`, `"Matches"`, `"Rooms"`, `"PendingJoins"`, `"Restores"`. 점유·취소·잠금·우편함은 `UpdateAsync`로. 모든 호출 `pcall`, 실패 시 `warn("[Store]", ...)` 후 실패값(`false` / `nil` / `{}`).
 
-- [ ] **Step 1: 계약 테스트 작성** — `tests/StoreContract.spec.luau`는 `FakeStore`에 대해 돈다(실제 구현이 지켜야 할 약속을 고정):
+- [ ] **Step 1: 계약 테스트 작성** — `src/server/Tests/Common/StoreContract.spec.luau`는 `FakeStore`에 대해 돈다(실제 구현이 지켜야 할 약속을 고정):
 ```lua
 local S = require((ctx.Fakes :: any).FakeScheduler).new()
 local store = require((ctx.Fakes :: any).FakeStore).new(S.now)
@@ -426,7 +378,7 @@ end)
 
 **Files:**
 - Create: `src/server/Lobby/Matchmaker.luau`
-- Test: `tests/Matchmaker.spec.luau`
+- Test: `src/server/Tests/Lobby/Matchmaker.spec.luau`
 
 **Interfaces:**
 - Consumes: `Store`, `Matchmaking.pair`, `MatchRecord`, `FlowConfig`
@@ -472,12 +424,12 @@ end)
 
 ---
 
-### Task 8: 텔레포터, 대기열 서비스, 로비 연결, 개발용 로비 UI(대기열)
+### Task 8: 텔레포터, 대기열 서비스, 로비 연결, 개발용 채팅 명령(대기열)
 
 **Files:**
-- Create: `src/server/Teleporter.luau`, `src/server/Lobby/QueueService.luau`, `src/places/lobby/client/DevLobbyUi.luau`
-- Modify: `src/places/lobby/main.server.luau`, `src/places/lobby/client/init.client.luau`
-- Test: `tests/Teleporter.spec.luau`, `tests/QueueService.spec.luau`
+- Create: `src/server/Common/Teleporter.luau`, `src/server/Common/ChatCommands.luau`, `src/server/Lobby/QueueService.luau`, `src/server/Lobby/DevCommands.luau`
+- Modify: `src/server/Lobby/init.server.luau`
+- Test: `src/server/Tests/Common/Teleporter.spec.luau`, `src/server/Tests/Lobby/QueueService.spec.luau`
 
 **Interfaces:**
 - Consumes: `Store`, `LobbyActivity`, `FlowConfig`, `Remotes`, `PlaceConfig`, `Matchmaker`
@@ -496,7 +448,8 @@ end)
     - pollInbox: `inboxTake(jobId)`의 각 배정 → `getPlayer` 없으면 버림 → `Moving` + `send(Found)` + `send(Teleporting)` + `teleportToMatch(player, serverId, onDone)`; onDone(false) → `Idle` + `send({status="Failed", reason="MoveFailed"})`
     - playerRemoving: `queueDelete` + `activity:clear`
 - 로비 진입 스크립트: Remotes 연결(`JoinQueue`→join, `LeaveQueue`→leave), 루프 `task.spawn`: `QUEUE_REFRESH_INTERVAL`마다 refresh, `INBOX_POLL_INTERVAL`마다 pollInbox, `MATCHMAKER_INTERVAL`마다 `Matchmaker:tick()`. `newServerId = HttpService:GenerateGUID(false)`, `pickMap = MapCatalog.random(rng).id`. `PlaceConfig.current()`가 nil이면 `warn("[Lobby] PlaceConfig 없음 — 매칭 비활성")` 후 대기열 요청은 `Failed`(reason `"NoConfig"`)로 응답. `game.JobId`가 빈 문자열(Studio)이면 `"studio"`로 대체.
-- DevLobbyUi: `[랜덤매칭]`/`[취소]` 버튼과 상태 줄("상대 찾는 중 0:12", "상대를 찾았어요", "이동 중...", "실패: ...").
+- `ChatCommands.register(alias: string, handler: (player: Player, args: { string }) -> ())` — 서버에서 `TextChatService`에 `TextChatCommand`(PrimaryAlias = alias)를 만들고 `Triggered`의 `TextSource.UserId`로 플레이어를 찾아 공백으로 나눈 인자와 함께 부른다. `ChatCommands.status(player: Player, text: string)` — 서버가 그 플레이어의 `PlayerGui`에 `DevStatus` ScreenGui(TextLabel 하나)를 만들거나 갱신한다(클라이언트 코드 없음). 개발용이 꺼진 환경이면 둘 다 아무것도 안 한다.
+- DevCommands(로비): `/매칭`, `/취소` 명령과 상태 줄("상대 찾는 중 0:12", "상대를 찾았어요", "이동 중...", "실패: ...").
 
 - [ ] **Step 1: 실패하는 테스트 작성**
 ```lua
@@ -535,9 +488,9 @@ t.test("서버에 없는 사람의 배정은 버린다", function()
 end)
 t.test("나가면 대기열에서 지운다", function() qs:join(p1); qs:playerRemoving(p1); t.eq(#store:queueOldest(50), 0) end)
 ```
-- [ ] **Step 2: 실패 확인** → **Step 3: Teleporter·QueueService·진입 스크립트·DevLobbyUi 구현** → **Step 4: 통과 확인 + 린트 + 두 빌드**
-- [ ] **Step 5: Studio Play 확인** (로비 장소, 혼자): `[랜덤매칭]` → 상태 줄이 "상대 찾는 중"으로 바뀌고 초가 오름, `[취소]` → 대기 없음. 콘솔에 Store 오류가 없어야 함(MemoryStore가 안 되면 Task 6의 연기 판정을 따른다). `ReplicatedStorage.Remotes`에 Net 이름 수만큼 RemoteEvent가 있는지 확인.
-- [ ] **Step 6: 커밋** — `git commit -m "feat: 대기열 서비스·텔레포터·로비 진입 스크립트와 개발용 UI"`
+- [ ] **Step 2: 실패 확인** → **Step 3: Teleporter·QueueService·진입 스크립트·DevCommands(로비) 구현** → **Step 4: 통과 확인 + 린트 + 두 빌드**
+- [ ] **Step 5: Studio Play 확인** (로비 장소, 혼자): `/매칭` → 상태 줄이 "상대 찾는 중"으로 바뀌고 초가 오름, `/취소` → 대기 없음. 콘솔에 Store 오류가 없어야 함(MemoryStore가 안 되면 Task 6의 연기 판정을 따른다). `ReplicatedStorage.Remotes`에 Net 이름 수만큼 RemoteEvent가 있는지 확인.
+- [ ] **Step 6: 커밋** — `git commit -m "feat: 대기열 서비스·텔레포터·로비 진입 스크립트와 개발용 채팅 명령"`
 
 ---
 
@@ -545,8 +498,8 @@ t.test("나가면 대기열에서 지운다", function() qs:join(p1); qs:playerR
 
 **Files:**
 - Create: `src/server/Lobby/RoomService.luau`
-- Modify: `src/places/lobby/main.server.luau`, `src/places/lobby/client/DevLobbyUi.luau`
-- Test: `tests/RoomService.spec.luau`
+- Modify: `src/server/Lobby/init.server.luau`, `src/server/Lobby/DevCommands.luau`
+- Test: `src/server/Tests/Lobby/RoomService.spec.luau`
 
 **Interfaces:**
 - Consumes: `RoomRules`, `RoomCode`, `MapCatalog`, `LobbyActivity`, `Store`(Kind `"Room"`, `"PendingJoin"`), `FlowConfig`
@@ -560,7 +513,7 @@ t.test("나가면 대기열에서 지운다", function() qs:join(p1); qs:playerR
   - `:playerRemoving(player)` — `leave`와 같게 처리 후 `activity:clear`
   - `:roomOf(userId: number): Types.Room?`
 - 진입 스크립트: `CreateRoom`/`JoinRoom`/`LeaveRoom`/`SelectRoomMap` 연결, `Players.PlayerAdded`에서 `player:GetJoinData()`를 넘김, `ROOM_REGISTRY_REFRESH`마다 refreshRegistry. 같은 `activity` 추적기를 QueueService와 공유.
-- DevLobbyUi: `[방 만들기]`, 코드 입력칸 + `[입장]`, 방 정보 줄(코드·인원·맵), `[맵 바꾸기]`(목록 순환, 방장만 보임), `[나가기]`, `[친구 초대]`(`SocialService:PromptGameInvite(LocalPlayer, options)`; `ExperienceInviteOptions.LaunchData = 방 코드`), 알림 줄(RoomNotice 한국어 문구).
+- DevCommands(로비): `/방`(만들기), `/입장 <코드>`, `/맵 <Map1|Map2|Map3>`(방장), `/나가기`; 상태 줄에 방 정보(코드·인원·맵)와 RoomNotice 한국어 문구. 친구 초대(`SocialService:PromptGameInvite`)는 클라이언트에서만 열 수 있어 여기서 만들지 않는다 — 서버는 `GetJoinData().LaunchData` 처리만 하고, 초대 흐름 확인은 희재님 UI가 붙은 뒤로 미룬다.
 
 - [ ] **Step 1: 실패하는 테스트 작성**
 ```lua
@@ -602,7 +555,7 @@ t.test("방장이 나가면 손님에게 Closed/HostLeft, 등록부 삭제", fun
 end)
 ```
 - [ ] **Step 2: 실패 확인** → **Step 3: 구현** → **Step 4: 통과 확인 + 린트 + 빌드**
-- [ ] **Step 5: Studio Play 확인** (혼자): `[방 만들기]` → 6자리 코드와 "1/2명", `[맵 바꾸기]`로 맵 1→2→3 순환, 없는 코드 입력 → "방을 찾을 수 없어요", `[나가기]` → 대기 없음.
+- [ ] **Step 5: Studio Play 확인** (혼자): `/방` → 6자리 코드와 "1/2명", `/맵 Map2`로 맵 변경, `/입장 ZZZZZZ` → "방을 찾을 수 없어요", `/나가기` → 대기 없음.
 - [ ] **Step 6: 커밋** — `git commit -m "feat: 커스텀 방 만들기·입장·맵 선택·초대"`
 
 ---
@@ -610,8 +563,8 @@ end)
 ### Task 10: 방 서비스 — 시작과 경기 후 복원
 
 **Files:**
-- Modify: `src/server/Lobby/RoomService.luau`, `src/places/lobby/main.server.luau`, `src/places/lobby/client/DevLobbyUi.luau`
-- Test: `tests/RoomStartRestore.spec.luau`
+- Modify: `src/server/Lobby/RoomService.luau`, `src/server/Lobby/init.server.luau`, `src/server/Lobby/DevCommands.luau`
+- Test: `src/server/Tests/Lobby/RoomStartRestore.spec.luau`
 
 **Interfaces:**
 - Consumes: Task 9의 RoomService, `MatchRecord`, Store Kind `"Match"`, `"Restore"`
@@ -625,7 +578,7 @@ end)
     2. 없고 도착한 사람이 `restore.hostId`면: `RoomRules.new(code, hostId, restore.mapId)`로 다시 만들고 `put("Room", …)`; 이 서버에 손님이 기다리고 있으면 바로 넣는다
     3. 없고 손님이면: `sendNotice({kind="WaitingForHost"})` → `HOST_RECHECK_INTERVAL`(5초)마다(`delay`) 등록부를 다시 확인해 생기면 1번 경로, `HOST_WAIT`가 지나면 `sendNotice({kind="Closed", reason="HostTimeout"})` + `Idle`
     - 복원 기록은 쓰고 나서 지우지 않는다(만료로 정리). 한 번 처리한 userId의 복원 키는 `delete`.
-- 진입 스크립트: `StartRoom` 연결. DevLobbyUi: `[시작]`(방장, 2명일 때), "방장을 기다리는 중..." 알림 문구.
+- 진입 스크립트: `StartRoom` 연결. DevCommands(로비): `/시작`(방장, 2명일 때), "방장을 기다리는 중..." 알림 문구.
 
 - [ ] **Step 1: 실패하는 테스트 작성**
 ```lua
@@ -668,12 +621,12 @@ end)
 
 ---
 
-### Task 11: 경기 장소 — 맵 로더와 경기 흐름, 개발용 경기 UI
+### Task 11: 경기 장소 — 맵 로더와 경기 흐름, 개발용 채팅 명령
 
 **Files:**
-- Create: `src/server/Match/MapLoader.luau`, `src/server/Match/MatchFlow.luau`, `src/places/match/client/DevMatchUi.luau`
-- Modify: `src/places/match/main.server.luau`, `src/places/match/client/init.client.luau`
-- Test: `tests/MapLoader.spec.luau`, `tests/MatchFlow.spec.luau`
+- Create: `src/server/Match/MapLoader.luau`, `src/server/Match/MatchFlow.luau`, `src/server/Match/DevCommands.luau`
+- Modify: `src/server/Match/init.server.luau`
+- Test: `src/server/Tests/Match/MapLoader.spec.luau`, `src/server/Tests/Match/MatchFlow.spec.luau`
 
 **Interfaces:**
 - Consumes: `MatchRecord`, `MapCatalog`, Store Kind `"Match"`, `"Restore"`, `FlowConfig`, `Types.MatchState`
@@ -690,7 +643,7 @@ end)
   - 도착 제한: `ARRIVAL_TIMEOUT` 시점에 아직 `Waiting`이면 `finish(nil, "Cancelled")`와 같은 경로로 처리하되 결과 화면 지연 없이 바로(복원 기록 + 로비).
   - `MatchState` 보내기: `{ id = record.matchId, mapId, players = {A, B}, phase, round }`.
 - 경기 진입 스크립트: `Players.CharacterAutoLoads = false`(spawn이 `LoadCharacter` 후 `PivotTo`), `ServerStorage.Maps`를 `loadMap`에 연결(깐 맵은 `Workspace.CurrentMap`), 시작 시 `MapLoader.check` 결과를 `warn`, `Surrender` Remote 연결, `sendToLobby`는 `Teleporter:toPlace(players, PlaceConfig.current().lobby)`(PlaceConfig 없으면 `player:Kick("로비 설정 없음")`), `TeleportInitFailed` → `Teleporter:reportFailure`.
-- DevMatchUi: 상태 줄("상대를 기다리는 중...", "경기 중", "승리!/패배"), `[항복]` 버튼.
+- DevCommands(경기): `/항복` 명령, 상태 줄("상대를 기다리는 중...", "경기 중", "승리!/패배") — `ChatCommands`(Task 8) 사용.
 
 - [ ] **Step 1: 실패하는 테스트 작성**
 ```lua
@@ -730,7 +683,7 @@ end)
 ### Task 12: 장소 준비와 두 계정 실제 확인 (사용자 참여)
 
 **Files:**
-- Modify: `src/server/PlaceConfig.luau` (실제 ID 기입)
+- Modify: `src/server/Common/PlaceConfig.luau` (실제 ID 기입)
 
 이 작업은 사용자의 손이 필요한 단계가 있다. 실행자는 해당 단계에서 **멈추고** 사용자에게 요청한 뒤 기다린다.
 
@@ -739,15 +692,15 @@ end)
   2. 두 장소 모두에서 **게임 설정** → **보안** → Studio의 API 서비스 접근 허용.
   3. 게임 ID(GameId)와 두 장소 ID를 알려 줄 것.
 - [ ] **Step 2: `PlaceConfig.PLACES`에 `[GameId] = { lobby = …, match = … }` 기입**, 테스트·린트 통과 후 커밋 `git commit -m "chore: 개인 테스트 게임 장소 ID"`
-- [ ] **Step 3: 경기 장소 준비** — 사용자가 경기 장소를 Studio로 열면: `rojo serve match.project.json --port 34873` 연결 요청, `ServerStorage.Maps`에 임시 맵 3개를 Studio MCP로 만든다(각 Model `Map1`~`Map3` = 바닥 Part 120×1×120(Anchored, 맵마다 다른 색) + `SpawnA` (−40, 1, 0), `SpawnB` (40, 1, 0) Part(Anchored, CanCollide false, Transparency 0.5)). 경기 장소에서 테스트 실행 → `0 failed`. Studio Play(혼자)로 StudioTest 모드 확인: Map1에 스폰, `[항복]` → "패배" 표시 후 다시 경기 중.
+- [ ] **Step 3: 경기 장소 준비** — 사용자가 경기 장소를 Studio로 열면: `rojo serve match.project.json --port 34874` 연결 요청, `ServerStorage.Maps`에 임시 맵 3개를 Studio MCP로 만든다(각 Model `Map1`~`Map3` = 바닥 Part 120×1×120(Anchored, 맵마다 다른 색) + `SpawnA` (−40, 1, 0), `SpawnB` (40, 1, 0) Part(Anchored, CanCollide false, Transparency 0.5)). 경기 장소에서 테스트 실행 → `0 failed`. Studio Play(혼자)로 StudioTest 모드 확인: Map1에 스폰, `/항복` → "패배" 표시 후 다시 경기 중.
 - [ ] **Step 4: 게시 요청 (멈춤)** — 사용자가 두 장소를 **파일** → **Roblox에 게시**. (게시는 사용자가 직접)
 - [ ] **Step 5: 두 계정 확인 (사용자가 실행, 결과를 원장에 기록)** — Roblox 앱에서 두 계정(또는 팀원과)으로:
-  1. 둘 다 `[랜덤매칭]` → 같은 경기 서버, 맵 1~3 중 하나
-  2. 한쪽 `[항복]` → 승패 표시 5초 뒤 둘 다 로비
-  3. 한쪽이 대기 중 `[취소]` → 매칭 안 됨
-  4. 방 만들기 → 다른 계정이 코드 입력 → 같은 방, 방장이 `[맵 바꾸기]` → 손님 화면에도 반영
-  5. `[친구 초대]` → 초대 수락으로 방 입장
-  6. `[시작]` → 고른 맵으로 경기 → 항복 → 로비에서 **같은 코드의 방**에 둘이 다시 있음 → 바로 재시작 가능
+  1. 둘 다 `/매칭` → 같은 경기 서버, 맵 1~3 중 하나
+  2. 한쪽 `/항복` → 승패 표시 5초 뒤 둘 다 로비
+  3. 한쪽이 대기 중 `/취소` → 매칭 안 됨
+  4. `/방` → 다른 계정이 `/입장 <코드>` → 같은 방, 방장이 `/맵 Map3` → 손님 상태 줄에도 반영
+  5. (희재님 UI가 붙은 뒤) 친구 초대 수락으로 방 입장 — 이번에는 건너뛰고 결과에 "미확인"으로 남긴다
+  6. `/시작` → 고른 맵으로 경기 → 항복 → 로비에서 **같은 코드의 방**에 둘이 다시 있음 → 바로 재시작 가능
   7. 경기 중 한쪽이 게임 종료 → 남은 사람 승리 후 로비
   8. 방장이 방을 나감 → 손님에게 "방장이 나갔어요"
 - [ ] **Step 6: 결과 기록** — 실패 항목은 superpowers:systematic-debugging으로 원인을 찾고 테스트로 재현한 뒤 고친다.

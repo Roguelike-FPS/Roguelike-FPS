@@ -183,24 +183,27 @@
 
 ## 5. 저장소·장소 구조
 
+*(2026-12-20 수정: 담당 영역 규칙 — 서버 코드는 `src/server` 안에서만, `src/client`는 수정 금지, `src/shared`는 승인 후 추가만. 자세한 규칙은 `src/server/AGENTS.md`.)*
+
 ```
 git 저장소 1개
- ├─ src/shared        두 장소 공통 (Types, Net, Interfaces, 맵 목록표, 장소 ID 설정, 순수 로직)
- ├─ src/lobby/server  로비 서버 (대기열, 매칭 담당, 방, 이동)
- ├─ src/lobby/client  로비 클라이언트 (UI — 클라이언트 담당)
- ├─ src/match/server  경기 서버 (도착, 맵 로드, 종료·복귀, 이후 라운드·판정)
- ├─ src/match/client  경기 클라이언트 (클라이언트 담당)
- ├─ tests             Studio에서 돌리는 단위 테스트
- ├─ lobby.project.json   Rojo: 로비 장소용
- └─ match.project.json   Rojo: 경기 장소용
+ ├─ src/shared         두 장소 공통 계약 (Types, Net, Interfaces, 맵 목록표) — 팀 공동, 승인 후 추가만
+ ├─ src/client         클라이언트 (희재 담당, 서버 작업에서 수정 금지)
+ ├─ src/server/Common  두 장소 공통 서버 코드 (설정값, 장소 ID, 경기 기록, 저장소, 텔레포트)
+ ├─ src/server/Lobby   로비 서버 (대기열, 매칭 담당, 방, 이동)
+ ├─ src/server/Match   경기 서버 (도착, 맵 로드, 종료·복귀, 이후 라운드·판정)
+ ├─ src/server/Tests   Studio에서 돌리는 단위 테스트
+ ├─ src/server/docs    설계서(specs)·계획서(plans)
+ ├─ lobby.project.json   Rojo: 로비 장소용 (Shared, Server=Common+Lobby, Tests, Client)
+ └─ match.project.json   Rojo: 경기 장소용 (Shared, Server=Common+Match, Tests, Client)
 ```
-- `default.project.json`은 둘 중 하나로 바꾸거나 지운다 (구현자 판단, VS Code Rojo 확장이 기본으로 고르는 파일임에 유의).
+- `default.project.json`은 지우고 두 파일로 대체한다. 두 파일 모두 Client는 `src/client` 그대로 가리킨다.
 - 두 장소에 동시에 연결하려면 Rojo 서버를 포트를 달리해 두 개 띄운다.
-- **장소 ID 설정**: 공용 게임과 개인 테스트 게임은 장소 ID가 다르다. `game.GameId`(게임 ID)별로 `{로비 장소 ID, 경기 장소 ID}`를 적은 설정 표를 `src/shared`에 두고, 코드 곳곳에 숫자를 박지 않는다.
+- **장소 ID 설정**: 공용 게임과 개인 테스트 게임은 장소 ID가 다르다. `game.GameId`(게임 ID)별로 `{로비 장소 ID, 경기 장소 ID}`를 적은 설정 표를 `src/server/Common`에 두고, 코드 곳곳에 숫자를 박지 않는다.
 
 ## 6. DTO 변경 (희재님과 맞출 약속)
 
-현재 `Types`/`Net`/`Interfaces`에 있는 것은 유지하고, 다음을 추가·변경한다. *(모양은 설계자 결정. **희재님 확인 후** 확정 — 구현 계획의 첫 작업)*
+현재 `Types`/`Net`/`Interfaces`에 있는 것은 그대로 두고, 다음을 **추가만** 한다(기존 `Room`에는 필드 두 개를 덧붙임). *(모양은 설계자 결정. **희재님 확인 후** 확정 — 구현 계획의 첫 작업)*
 
 **Types 추가**
 - `QueueStatus = "Idle" | "Searching" | "Found" | "Teleporting" | "Failed"`
@@ -215,16 +218,15 @@ git 저장소 1개
 - 클라이언트 요청: `SelectRoomMap: string`(방장만), `StartRoom: nil`(방장만), `Surrender: nil`(경기 장소, **임시** — 라운드 설계 후 제거)
 - 서버 메시지: `QueueState: Types.QueueState`, `RoomNotice: Types.RoomNotice`
 
-**Interfaces 변경**
-- `match` 묶음의 `join`/`leave`는 랜덤매칭 대기열이므로 새 **`queue` 묶음** `{ join, leave, state: QueueState }`으로 옮긴다.
-  `match.state: MatchState`는 경기 장소용으로 남긴다.
+**Interfaces 추가**
+- *(2026-12-20 수정: 추가만)* 기존 `match.join`/`leave`/`state`는 그대로 둔다. `match`에 `queue: Event<QueueState>`, `surrender: Command<nil>`(임시)을 추가한다.
 - `room` 묶음에 `selectMap: Command<string>`, `start: Command<nil>`, `notice: Event<RoomNotice>` 추가.
 
 **친구 초대** `LaunchData` 형식: 방 코드 문자열 6자.
 
 ## 7. 테스트 방법
 
-- **순수 로직은 단위 테스트** *(설계자 결정)*: Studio에서 실행하는 작은 자체 테스트 러너를 `tests/`에 새로 만든다
+- **순수 로직은 단위 테스트** *(설계자 결정)*: Studio에서 실행하는 작은 자체 테스트 러너를 `src/server/Tests/`에 새로 만든다
   (ServerStorage에 매핑, 스펙 모듈을 돌려 "N passed, M failed"를 돌려줌 — 지난 버전에서 쓴 방식. 지난 버전 코드는 이 저장소에 없으므로 새로 작성). 대상:
   짝짓기(먼저 온 순서, 중복 userId 제외, 홀수 인원), 방 상태 변화(입장·퇴장·방장 퇴장·꽉 참·시작 조건), 방 코드 생성(허용 문자, 길이),
   맵 목록표 검사, 장소 ID 설정 선택, 한 사람의 상태 규칙(대기 중엔 방 불가 등).

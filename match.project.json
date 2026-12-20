@@ -1,0 +1,24 @@
+{
+  "name": "Roguelike-FPS-Match",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$className": "Folder",
+        "Common": { "$path": "src/server/Common" },
+        "Match": { "$path": "src/server/Match" }
+      }
+    },
+    "ServerStorage": {
+      "Tests": { "$path": "src/server/Tests" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/client" }
+      }
+    }
+  }
+}
