@@ -23,6 +23,14 @@ function MockData.new(localPlayerId: Types.PlayerId?, opponentId: Types.PlayerId
 		direction = Vector3.new(0, 0, -1),
 		stats = { speed = 280, radius = 0.4, count = 1, element = "None" },
 	}
+	local weaponDefinition: Types.Weapon = {
+		id = weapon.weaponId,
+		damage = 25,
+		fireInterval = 0.3,
+		magazineSize = weapon.ammo,
+		reloadTime = 1.5,
+		projectile = table.clone(projectile.stats),
+	}
 	local hit: Types.HitResult = {
 		projectileId = projectile.id,
 		position = Vector3.new(0, 5, -30),
@@ -64,6 +72,7 @@ function MockData.new(localPlayerId: Types.PlayerId?, opponentId: Types.PlayerId
 	return {
 		player = player,
 		weapon = weapon,
+		weaponDefinition = weaponDefinition,
 		projectile = projectile,
 		hit = hit,
 		miss = miss,

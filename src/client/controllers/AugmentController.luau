@@ -11,6 +11,7 @@ function AugmentController.new(playerId: Types.PlayerId, network: Interfaces.Cli
 	local offer: Types.AugmentOffer? = nil
 	local selectedOfferId: string? = nil
 	local owned: { Types.OwnedAugment } = {}
+	local stats: Types.PlayerStats? = nil
 
 	local disconnectMatch = network.match.state.subscribe(function(nextState)
 		state = nextState
@@ -29,6 +30,7 @@ function AugmentController.new(playerId: Types.PlayerId, network: Interfaces.Cli
 	local disconnectPlayer = network.player.subscribe(function(player)
 		if player.playerId == playerId then
 			owned = player.augments
+			stats = table.clone(player.stats)
 		end
 	end)
 
@@ -46,6 +48,9 @@ function AugmentController.new(playerId: Types.PlayerId, network: Interfaces.Cli
 	return {
 		getOwned = function()
 			return owned
+		end,
+		getPlayerStats = function()
+			return if stats then table.clone(stats) else nil
 		end,
 		getOffer = availableOffer,
 		select = function(id: string): boolean

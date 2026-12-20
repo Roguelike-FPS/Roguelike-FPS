@@ -2,22 +2,29 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local MockNetwork = require(script.Parent.MockNetwork)
+local MockAugments = require(script.Parent.MockAugments)
 
 local MockCombat = {}
 
-local FIRE_INTERVAL = 0.3
-local RELOAD_TIME = 1.5
 local RANGE = 300
 
-function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types.WeaponState, template: Types.Projectile)
+function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types.WeaponState, definition: Types.Weapon)
 	local weapon = table.clone(initial)
-	local magazineSize = initial.ammo
+	local magazineSize = definition.magazineSize
+	local fireInterval = definition.fireInterval
+	local reloadTime = definition.reloadTime
 	local lastFire = -math.huge
 	local shotNumber = 0
 	local originalFire = mock.network.combat.fire.send
 	local originalReload = mock.network.combat.reload.send
 	local running = true
 	local roundGeneration = 0
+	local disconnectPlayer = mock.network.player.subscribe(function(state)
+		if state.playerId == player.UserId then
+			fireInterval, reloadTime = MockAugments.weaponTiming(definition, state.augments)
+			print(string.format("[MockCombat] Timing fire=%.3fs reload=%.3fs", fireInterval, reloadTime))
+		end
+	end)
 
 	local function publishWeapon()
 		mock.emit.weapon(table.clone(weapon))
@@ -29,16 +36,17 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 		end
 		weapon.reloading = true
 		local generation = roundGeneration
+		local started = os.clock()
 		publishWeapon()
 		print("[MockCombat] Reload started")
-		task.delay(RELOAD_TIME, function()
+		task.delay(reloadTime, function()
 			if not running or generation ~= roundGeneration then
 				return
 			end
 			weapon.ammo = magazineSize
 			weapon.reloading = false
 			publishWeapon()
-			print("[MockCombat] Reload completed", weapon.ammo)
+			print(string.format("[MockCombat] Reload completed %d elapsed=%.3fs", weapon.ammo, os.clock() - started))
 		end)
 	end
 
@@ -51,7 +59,7 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 		if not running or not camera or not character or not humanoid or humanoid.Health <= 0 then
 			return
 		end
-		if weapon.reloading or weapon.ammo <= 0 or now - lastFire < FIRE_INTERVAL or request.aimDirection.Magnitude < 0.001 then
+		if weapon.reloading or weapon.ammo <= 0 or now - lastFire < fireInterval or request.aimDirection.Magnitude < 0.001 then
 			return
 		end
 
@@ -81,7 +89,7 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 			shooterId = player.UserId,
 			origin = origin,
 			direction = direction,
-			stats = table.clone(template.stats),
+			stats = table.clone(definition.projectile),
 		}
 		mock.emit.projectile(projectile)
 		print("[MockCombat] Fire", projectile.id, "ammo", weapon.ammo)
@@ -114,6 +122,7 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 		end,
 		destroy = function()
 			running = false
+			disconnectPlayer()
 			mock.network.combat.fire.send = originalFire
 			mock.network.combat.reload.send = originalReload
 		end,

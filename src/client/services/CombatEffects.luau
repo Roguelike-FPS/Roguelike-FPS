@@ -55,6 +55,7 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 	local soundInstances: { [Instance]: boolean } = {}
 	local lastFireSound: { [number]: number } = {}
 	local reloading = false
+	local reloadSound: Sound? = nil
 	local fireTemplate = makeSound("DuelFireSound", FIRE_SOUND_ID, 0.55)
 	local reloadTemplate = makeSound("DuelReloadSound", RELOAD_SOUND_ID, 0.6)
 	task.spawn(function()
@@ -85,6 +86,7 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 		end)
 		Debris:AddItem(cleanup, 6)
 		sound:Play()
+		return sound
 	end
 
 	local function removeProjectile(id: string, position: Vector3?)
@@ -149,7 +151,10 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 	end)
 	local disconnectWeapon = combat.weapon.subscribe(function(state)
 		if state.reloading and not reloading then
-			playSound(reloadTemplate, nil)
+			reloadSound = playSound(reloadTemplate, nil)
+		elseif not state.reloading and reloading and reloadSound then
+			reloadSound:Destroy()
+			reloadSound = nil
 		end
 		reloading = state.reloading
 	end)
@@ -173,6 +178,7 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 			instance:Destroy()
 		end
 		table.clear(lastFireSound)
+		reloadSound = nil
 		reloading = false
 	end
 
