@@ -6,23 +6,17 @@ local Types = require(Shared:WaitForChild("Types"))
 
 local MatchController = {}
 
-function MatchController.new(playerId: Types.PlayerId, network: Interfaces.ClientNetwork, onCombatEnabled: (boolean) -> ())
+function MatchController.new(network: Interfaces.ClientNetwork, onStateChanged: (Types.MatchState) -> ())
 	local state: Types.MatchState? = nil
 	local room: Types.Room? = nil
 	local queued = false
-	local combatEnabled = false
-	onCombatEnabled(false)
 
 	local disconnectMatch = network.match.state.subscribe(function(nextState)
 		state = nextState
 		if nextState.phase ~= "Waiting" then
 			queued = false
 		end
-		local active = nextState.phase == "Fighting" and table.find(nextState.players, playerId) ~= nil
-		if combatEnabled ~= active then
-			combatEnabled = active
-			onCombatEnabled(active)
-		end
+		onStateChanged(nextState)
 	end)
 	local disconnectRoom = network.room.state.subscribe(function(nextRoom)
 		room = nextRoom
@@ -52,7 +46,6 @@ function MatchController.new(playerId: Types.PlayerId, network: Interfaces.Clien
 		destroy = function()
 			disconnectMatch()
 			disconnectRoom()
-			onCombatEnabled(false)
 		end,
 	}
 end

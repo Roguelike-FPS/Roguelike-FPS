@@ -52,6 +52,7 @@ end
 
 function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 	local projectiles: { [string]: ActiveProjectile } = {}
+	local soundInstances: { [Instance]: boolean } = {}
 	local lastFireSound: { [number]: number } = {}
 	local reloading = false
 	local fireTemplate = makeSound("DuelFireSound", FIRE_SOUND_ID, 0.55)
@@ -75,7 +76,12 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 			sound.Parent = SoundService
 		end
 		sound.Ended:Once(function()
+			soundInstances[cleanup] = nil
 			cleanup:Destroy()
+		end)
+		soundInstances[cleanup] = true
+		cleanup.Destroying:Once(function()
+			soundInstances[cleanup] = nil
 		end)
 		Debris:AddItem(cleanup, 6)
 		sound:Play()
@@ -159,15 +165,25 @@ function CombatEffects.new(player: Player, combat: Interfaces.ClientCombat)
 		end
 	end)
 
+	local function reset()
+		for id in projectiles do
+			removeProjectile(id)
+		end
+		for instance in table.clone(soundInstances) do
+			instance:Destroy()
+		end
+		table.clear(lastFireSound)
+		reloading = false
+	end
+
 	return {
+		reset = reset,
 		destroy = function()
 			update:Disconnect()
 			disconnectProjectile()
 			disconnectImpact()
 			disconnectWeapon()
-			for id in projectiles do
-				removeProjectile(id)
-			end
+			reset()
 			fireTemplate:Destroy()
 			reloadTemplate:Destroy()
 		end,

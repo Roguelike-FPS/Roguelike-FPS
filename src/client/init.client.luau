@@ -8,13 +8,15 @@ if RunService:IsStudio() then
 	local MockSmoke = require(script.mocks.MockSmoke)
 	local MockCombat = require(script.mocks.MockCombat)
 	local MockMatch = require(script.mocks.MockMatch)
+	local MockSpectator = require(script.mocks.MockSpectator)
 	local ClientSession = require(script.ClientSession)
 	local UserInputService = game:GetService("UserInputService")
 	local player = Players.LocalPlayer
 	local data = MockData.new(player.UserId)
 
 	MockSmoke.run(mock.network, mock, data)
-	local client = ClientSession.new(player, mock.network)
+	local spectator = MockSpectator.new(player, data.match.players[2])
+	local client = ClientSession.new(player, mock.network, spectator.resolve)
 	local match, augment = client.match, client.augment
 	local mockCombat = MockCombat.start(player, mock, data.weapon, data.projectile)
 	local mockMatch = MockMatch.start(mock, data, mockCombat.reset)
