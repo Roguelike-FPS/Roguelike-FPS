@@ -57,6 +57,16 @@ function MovementController.new(
 		end
 	end
 
+	local function reset()
+		stopSlide()
+		cooldownRemaining = 0
+		slideDirection = Vector3.zero
+		lastState = nil
+		lastDirection = Vector3.zero
+		updateElapsed = 0
+		applyStats()
+	end
+
 	local function bindCharacter(character: Model)
 		local nextHumanoid = character:WaitForChild("Humanoid")
 		if destroyed or player.Character ~= character or not nextHumanoid:IsA("Humanoid") then
@@ -64,9 +74,7 @@ function MovementController.new(
 		end
 		stopSlide()
 		humanoid = nextHumanoid
-		cooldownRemaining = 0
-		lastState = nil
-		applyStats()
+		reset()
 	end
 
 	local disconnectPlayer = playerState.subscribe(function(state)
@@ -161,6 +169,7 @@ function MovementController.new(
 	end
 
 	return {
+		reset = reset,
 		setEnabled = function(value: boolean)
 			if enabled == value then
 				return
@@ -177,7 +186,9 @@ function MovementController.new(
 		end,
 		destroy = function()
 			destroyed = true
+			enabled = true
 			stopSlide()
+			applyStats()
 			RunService:UnbindFromRenderStep(RENDER_STEP)
 			disconnectPlayer()
 			slidePressed:Disconnect()

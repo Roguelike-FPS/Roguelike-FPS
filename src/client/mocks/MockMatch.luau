@@ -49,7 +49,7 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 		print("[MockMatch]", phase, roundNumber, score.A, score.B)
 	end
 
-	local function publishPlayer()
+	local function publishPlayer(alive: boolean?)
 		local stats = table.clone(data.player.stats)
 		local snapshot: { Types.OwnedAugment } = {}
 		for _, augment in owned do
@@ -60,6 +60,9 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 			elseif augment.id == "MoveSpeed" then
 				stats.moveSpeed += 2 * augment.level
 			end
+		end
+		if alive == false then
+			stats.health = 0
 		end
 		mock.emit.player({
 			playerId = playerId,
@@ -74,9 +77,9 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 		roundNumber += 1
 		roundWinner, roundLoser = nil, nil
 		pendingOffer = nil
+		publish("Countdown", COUNTDOWN_SECONDS)
 		resetWeapon()
 		publishPlayer()
-		publish("Countdown", COUNTDOWN_SECONDS)
 		local currentSession = session
 		task.spawn(function()
 			for remaining = COUNTDOWN_SECONDS - 1, 1, -1 do
@@ -114,6 +117,7 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 			score.A += 1
 		else
 			score.B += 1
+			publishPlayer(false)
 		end
 		publish("RoundEnd")
 		local currentSession = session
