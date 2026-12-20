@@ -9,7 +9,14 @@ local MockCombat = {}
 
 local RANGE = 300
 
-function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types.WeaponState, definition: Types.Weapon)
+function MockCombat.start(
+	player: Player,
+	mock: MockNetwork.Mock,
+	initial: Types.WeaponState,
+	definition: Types.Weapon,
+	opponentId: number,
+	resolveOpponent: (number) -> Humanoid?
+)
 	local weapon = table.clone(initial)
 	local magazineSize = definition.magazineSize
 	local fireInterval = definition.fireInterval
@@ -20,6 +27,12 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 	local originalReload = mock.network.combat.reload.send
 	local running = true
 	local roundGeneration = 0
+	local opponent: Humanoid? = nil
+	local disconnectMatch = mock.network.match.state.subscribe(function(state)
+		if state.phase == "Fighting" then
+			opponent = resolveOpponent(opponentId)
+		end
+	end)
 	local disconnectPlayer = mock.network.player.subscribe(function(state)
 		if state.playerId == player.UserId then
 			fireInterval, reloadTime = MockAugments.weaponTiming(definition, state.augments)
@@ -70,8 +83,10 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 		params.FilterDescendantsInstances = { character }
 		local origin = AimController.muzzlePosition(root, direction)
 		local obstruction = workspace:Raycast(root.Position, origin - root.Position, params)
-		local hit = workspace:Raycast(origin, direction * RANGE, params)
-		local destination = if obstruction then origin else if hit then hit.Position else origin + direction * RANGE
+		local hit = obstruction or workspace:Raycast(origin, direction * RANGE, params)
+		local opponentModel = opponent and opponent.Parent
+		local targetHit = hit ~= nil and opponentModel ~= nil and hit.Instance:IsDescendantOf(opponentModel)
+		local destination = if hit then hit.Position else origin + direction * RANGE
 		local distance = (destination - origin).Magnitude
 
 		lastFire = now
@@ -87,9 +102,19 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 		}
 		mock.emit.projectile(projectile)
 		print("[MockCombat] Fire", projectile.id, "ammo", weapon.ammo)
-		task.delay(distance / projectile.stats.speed, function()
-			if running then
-				mock.emit.impact({ projectileId = projectile.id, position = destination, damage = 0 })
+		local generation = roundGeneration
+		task.delay(if obstruction then 0 else distance / projectile.stats.speed, function()
+			if running and generation == roundGeneration then
+				local result: Types.HitResult = {
+					projectileId = projectile.id,
+					position = destination,
+					targetId = if targetHit then opponentId else nil,
+					damage = if targetHit then definition.damage else 0,
+				}
+				mock.emit.impact(result)
+				if targetHit then
+					mock.emit.hit(result)
+				end
 				print("[MockCombat] Impact", projectile.id)
 			end
 		end)
@@ -117,6 +142,7 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 		destroy = function()
 			running = false
 			disconnectPlayer()
+			disconnectMatch()
 			mock.network.combat.fire.send = originalFire
 			mock.network.combat.reload.send = originalReload
 		end,

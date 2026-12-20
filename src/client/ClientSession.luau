@@ -26,7 +26,7 @@ function ClientSession.new(player: Player, network: Interfaces.ClientNetwork, re
 	local movement = MovementController.new(player, network.movement, network.player, camera.setSliding)
 	local combat = CombatController.new(network.combat, aim.getDirection)
 	local effects = CombatEffects.new(player, network.combat)
-	local hud = CombatHud.new(player:WaitForChild("PlayerGui") :: PlayerGui, network.combat.weapon)
+	local hud = CombatHud.new(player:WaitForChild("PlayerGui") :: PlayerGui, network.combat.weapon, network.combat.hit)
 	local state: Types.MatchState? = nil
 	local roundKey: string? = nil
 	local alive = false
@@ -56,6 +56,7 @@ function ClientSession.new(player: Player, network: Interfaces.ClientNetwork, re
 		movement.reset()
 		camera.reset()
 		effects.reset()
+		hud.reset()
 	end
 
 	local match = MatchController.new(network, function(nextState)
