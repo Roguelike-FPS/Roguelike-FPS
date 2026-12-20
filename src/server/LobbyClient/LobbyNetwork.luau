@@ -36,6 +36,15 @@ export type LobbyNetwork = {
 		leave: Interfaces.ClientCommand<nil>,
 		state: Interfaces.ClientEvent<Types.QueueState>,
 	},
+	room: {
+		create: Interfaces.ClientCommand<boolean>,
+		join: Interfaces.ClientCommand<string>,
+		leave: Interfaces.ClientCommand<nil>,
+		selectMap: Interfaces.ClientCommand<string>,
+		start: Interfaces.ClientCommand<nil>,
+		state: Interfaces.ClientEvent<Types.Room?>,
+		notice: Interfaces.ClientEvent<Types.RoomNotice>,
+	},
 }
 
 local LobbyNetwork = {}
@@ -46,6 +55,15 @@ function LobbyNetwork.new(): LobbyNetwork
 			join = command("JoinQueue"),
 			leave = command("LeaveQueue"),
 			state = event("QueueState"),
+		},
+		room = {
+			create = command("CreateRoom"),
+			join = command("JoinRoom"),
+			leave = command("LeaveRoom"),
+			selectMap = command("SelectRoomMap"),
+			start = command("StartRoom"),
+			state = event("RoomState"),
+			notice = event("RoomNotice"),
 		},
 	}
 end
