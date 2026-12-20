@@ -4,10 +4,14 @@
 local Types = require(script.Parent.Types)
 
 local maps: { Types.MapInfo } = {
-	table.freeze({ id = "Map1", name = "맵 1", thumbnail = "" }),
-	table.freeze({ id = "Map2", name = "맵 2", thumbnail = "" }),
-	table.freeze({ id = "Map3", name = "맵 3", thumbnail = "" }),
+	{ id = "Map1", name = "맵 1", thumbnail = "" },
+	{ id = "Map2", name = "맵 2", thumbnail = "" },
+	{ id = "Map3", name = "맵 3", thumbnail = "" },
 }
+-- 항목마다 얼린다(선언 안에서 table.freeze를 쓰면 읽기 전용 타입이 되어 MapInfo와 맞지 않음).
+for _, m in maps do
+	table.freeze(m)
+end
 table.freeze(maps)
 
 local MapCatalog = {}
