@@ -11,17 +11,18 @@ local function remote(name: string): RemoteEvent
 	return ReplicatedStorage:WaitForChild("Remotes"):WaitForChild(name) :: RemoteEvent
 end
 
-local function command<T>(name: string): Interfaces.ClientCommand<T>
+-- 실은 payload 타입은 아래 LobbyNetwork 타입이 정한다(제네릭으로 두면 추론이 unknown이 되어 경고).
+local function command(name: string): Interfaces.ClientCommand<any>
 	return {
-		send = function(payload: T)
+		send = function(payload: any)
 			remote(name):FireServer(payload)
 		end,
 	}
 end
 
-local function event<T>(name: string): Interfaces.ClientEvent<T>
+local function event(name: string): Interfaces.ClientEvent<any>
 	return {
-		subscribe = function(callback: (payload: T) -> ())
+		subscribe = function(callback: (payload: any) -> ())
 			local connection = remote(name).OnClientEvent:Connect(callback)
 			return function()
 				connection:Disconnect()

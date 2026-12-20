@@ -11,7 +11,7 @@ local MapCatalog = require(Paths.Shared:WaitForChild("MapCatalog"))
 local LobbyActivity = require(script.Parent.LobbyActivity)
 local RoomRules = require(script.Parent.RoomRules)
 
-type Room = Types.Room
+type Room = RoomRules.Room
 
 export type Deps = {
 	store: StoreTypes.Store,

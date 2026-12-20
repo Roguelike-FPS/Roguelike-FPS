@@ -171,16 +171,17 @@ function LobbyUi.mount(net: LobbyNetwork.LobbyNetwork)
 		leaveButton.Visible = inRoom
 		if room then
 			local isHost = room.hostId == localPlayer.UserId
-			local mapInfo = MapCatalog.get(room.mapId)
+			local roomMapId = room.mapId or MapCatalog.default().id
+			local mapInfo = MapCatalog.get(roomMapId)
 			roomInfo.Text = string.format(
 				"방 코드 %s · %d/2명 · %s%s",
 				room.id,
 				#room.players,
-				if mapInfo then mapInfo.name else room.mapId,
+				if mapInfo then mapInfo.name else roomMapId,
 				if room.status == "Starting" then " · 시작 중..." else ""
 			)
 			for id, b in mapButtons do
-				b.BackgroundColor3 = if id == room.mapId
+				b.BackgroundColor3 = if id == roomMapId
 					then Color3.fromRGB(60, 120, 220)
 					else Color3.fromRGB(70, 70, 90)
 				b.Active = isHost

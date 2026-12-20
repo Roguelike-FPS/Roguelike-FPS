@@ -1,10 +1,19 @@
 --!strict
--- 순수 방 규칙. 방 상태(Types.Room)를 직접 바꾼다.
+-- 순수 방 규칙. 방 상태를 직접 바꾼다.
 local Paths = require(script:FindFirstAncestor("Server").Common.Paths)
 local FlowConfig = require(Paths.Common.FlowConfig)
 local Types = require(Paths.Shared:WaitForChild("Types"))
 
-type Room = Types.Room
+-- 서버가 들고 있는 방. Shared의 Types.Room과 같은 모양이고, mapId·status가 늘 채워져 있다
+-- (Shared에서는 기존 코드 호환을 위해 선택 항목).
+export type Room = {
+	id: string,
+	hostId: number,
+	players: { number },
+	isPublic: boolean,
+	mapId: string,
+	status: Types.RoomStatus,
+}
 
 local RoomRules = {}
 

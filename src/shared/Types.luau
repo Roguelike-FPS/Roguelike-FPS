@@ -123,8 +123,8 @@ export type Room = {
 	players: { PlayerId },
 	isPublic: boolean,
 	-- 로비 흐름 추가 (2026-12-20): id는 6자리 방 코드
-	mapId: string,
-	status: RoomStatus,
+	mapId: string?,
+	status: RoomStatus?,
 }
 
 export type Inventory = {
