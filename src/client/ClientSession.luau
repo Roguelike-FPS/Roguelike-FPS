@@ -4,6 +4,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Interfaces = require(Shared:WaitForChild("Interfaces"))
 local Types = require(Shared:WaitForChild("Types"))
 local CameraController = require(script.Parent.controllers.CameraController)
+local AimController = require(script.Parent.controllers.AimController)
 local MovementController = require(script.Parent.controllers.MovementController)
 local CombatController = require(script.Parent.controllers.CombatController)
 local CharacterLifecycle = require(script.Parent.controllers.CharacterLifecycle)
@@ -16,8 +17,14 @@ local ClientSession = {}
 
 function ClientSession.new(player: Player, network: Interfaces.ClientNetwork, resolveSpectator: ((number) -> Humanoid?)?)
 	local camera = CameraController.new(player, resolveSpectator)
+	local aim = AimController.new(player)
+	local disconnectShot = network.combat.projectile.subscribe(function(projectile)
+		if projectile.shooterId == player.UserId then
+			aim.showShot(projectile.direction)
+		end
+	end)
 	local movement = MovementController.new(player, network.movement, network.player, camera.setSliding)
-	local combat = CombatController.new(network.combat)
+	local combat = CombatController.new(network.combat, aim.getDirection)
 	local effects = CombatEffects.new(player, network.combat)
 	local hud = CombatHud.new(player:WaitForChild("PlayerGui") :: PlayerGui, network.combat.weapon)
 	local state: Types.MatchState? = nil
@@ -32,6 +39,7 @@ function ClientSession.new(player: Player, network: Interfaces.ClientNetwork, re
 		movement.setEnabled(enabled)
 		combat.setEnabled(enabled)
 		camera.setCombatMode(enabled)
+		aim.setEnabled(enabled)
 		local spectator: number? = nil
 		if inMatch and current and current.phase ~= "Countdown" and current.phase ~= "Waiting" and (not alive or eliminated) then
 			for _, playerId in current.players do
@@ -80,6 +88,8 @@ function ClientSession.new(player: Player, network: Interfaces.ClientNetwork, re
 			augment.destroy()
 			movement.destroy()
 			combat.destroy()
+			disconnectShot()
+			aim.destroy()
 			effects.destroy()
 			hud.destroy()
 			camera.destroy()

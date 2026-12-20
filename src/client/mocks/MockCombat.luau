@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Types"))
 local MockNetwork = require(script.Parent.MockNetwork)
 local MockAugments = require(script.Parent.MockAugments)
+local AimController = require(script.Parent.Parent.controllers.AimController)
 
 local MockCombat = {}
 
@@ -52,32 +53,25 @@ function MockCombat.start(player: Player, mock: MockNetwork.Mock, initial: Types
 
 	mock.network.combat.fire.send = function(request)
 		originalFire(request)
-		local camera = workspace.CurrentCamera
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = humanoid and humanoid.RootPart
 		local now = os.clock()
-		if not running or not camera or not character or not humanoid or humanoid.Health <= 0 then
+		if not running or not character or not humanoid or not root or humanoid.Health <= 0 then
 			return
 		end
 		if weapon.reloading or weapon.ammo <= 0 or now - lastFire < fireInterval or request.aimDirection.Magnitude < 0.001 then
 			return
 		end
 
-		local aim = request.aimDirection.Unit
+		local direction = request.aimDirection.Unit
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { character }
-		local cameraFrame = camera.CFrame
-		local aimHit = workspace:Raycast(cameraFrame.Position, aim * RANGE, params)
-		local aimPoint = if aimHit then aimHit.Position else cameraFrame.Position + aim * RANGE
-		local origin = cameraFrame.Position + cameraFrame.RightVector * 0.65 - cameraFrame.UpVector * 0.45 + aim * 1.5
-		local offset = aimPoint - origin
-		if offset.Magnitude < 0.001 then
-			return
-		end
-		local direction = offset.Unit
+		local origin = AimController.muzzlePosition(root, direction)
+		local obstruction = workspace:Raycast(root.Position, origin - root.Position, params)
 		local hit = workspace:Raycast(origin, direction * RANGE, params)
-		local destination = if hit then hit.Position else origin + direction * RANGE
+		local destination = if obstruction then origin else if hit then hit.Position else origin + direction * RANGE
 		local distance = (destination - origin).Magnitude
 
 		lastFire = now
