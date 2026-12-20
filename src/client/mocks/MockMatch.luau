@@ -18,7 +18,12 @@ local OFFER_ROTATION = {
 }
 
 -- This mock drives the existing client contract for local development.
-function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), resetWeapon: () -> ())
+function MockMatch.start(
+	mock: MockNetwork.Mock,
+	data: typeof(MockData.new()),
+	resetWeapon: () -> (),
+	showStatus: (string) -> ()
+)
 	local playerId = data.player.playerId
 	local opponentId = data.match.players[2]
 	local phase: Types.MatchPhase = "Waiting"
@@ -30,6 +35,7 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 	local owned: { Types.OwnedAugment } = {}
 	local session = 0
 	local queued = false
+	local assigned = false
 	local originalJoin = mock.network.match.join.send
 	local originalLeave = mock.network.match.leave.send
 	local originalSelect = mock.network.augment.select.send
@@ -100,12 +106,25 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 	local function returnToRoom()
 		session += 1
 		queued = false
+		assigned = false
 		pendingOffer = nil
 		publish("Waiting")
 		table.clear(owned)
 		publishPlayer()
 		mock.emit.room(data.room)
+		showStatus("대기실 복귀 · 1번으로 매칭 요청")
 		print("[MockMatch] Returned to room", data.room.id)
+	end
+
+	local function endMatch(reason: "Surrender" | "Left")
+		if phase ~= "Fighting" then
+			return
+		end
+		roundWinner, roundLoser = opponentId, playerId
+		publish("MatchEnd")
+		showStatus(if reason == "Surrender" then "항복 처리됨 · 상대 승리" else "경기 퇴장 처리됨 · 상대 승리")
+		print("[MockMatch] End reason:", reason, "winner:", opponentId)
+		task.delay(5, returnToRoom)
 	end
 
 	local function finishRound(localWon: boolean)
@@ -161,7 +180,7 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 				pendingOffer = offer
 				publish("AugmentSelection")
 				mock.emit.augmentOffer(offer)
-				print(string.format("[MockMatch] Select augment: 1 %s / 2 %s / 3 %s", choices[1].id, choices[2].id, choices[3].id))
+				print(string.format("[MockMatch] Select augment: 7 %s / 8 %s / 9 %s", choices[1].id, choices[2].id, choices[3].id))
 				task.delay(OFFER_SECONDS, function()
 					if currentSession == session and pendingOffer == offer then
 						startRound()
@@ -173,29 +192,28 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 
 	mock.network.match.join.send = function(payload)
 		originalJoin(payload)
-		if phase ~= "Waiting" or queued then
+		if phase ~= "Waiting" or queued or assigned then
 			return
 		end
 		queued = true
 		session += 1
 		local currentSession = session
 		print("[MockMatch] Queued")
+		showStatus("매칭 요청됨 · 상대를 찾는 중")
 		task.delay(0.5, function()
 			if currentSession ~= session or not queued then
 				return
 			end
 			queued = false
-			score.A, score.B = 0, 0
-			roundNumber = 0
-			table.clear(owned)
-			mock.emit.room(data.room)
-			startRound()
+			assigned = true
+			showStatus("매칭 완료 · 2번으로 경기 입장")
+			print("[MockMatch] Assigned. Press 2 to enter.")
 		end)
 	end
 
 	mock.network.match.leave.send = function(payload)
 		originalLeave(payload)
-		if queued then
+		if queued or assigned then
 			returnToRoom()
 		end
 	end
@@ -229,8 +247,29 @@ function MockMatch.start(mock: MockNetwork.Mock, data: typeof(MockData.new()), r
 	mock.emit.room(data.room)
 	publish("Waiting")
 	publishPlayer()
+	showStatus("1번으로 매칭 요청")
 
 	return {
+		enter = function()
+			if phase ~= "Waiting" or not assigned then
+				return
+			end
+			assigned = false
+			score.A, score.B = 0, 0
+			roundNumber = 1
+			roundWinner, roundLoser = nil, nil
+			table.clear(owned)
+			resetWeapon()
+			publishPlayer()
+			publish("Fighting")
+			showStatus("1라운드 시작 · 0 : 0")
+		end,
+		surrender = function()
+			endMatch("Surrender")
+		end,
+		leaveMatch = function()
+			endMatch("Left")
+		end,
 		finishRound = finishRound,
 	}
 end
