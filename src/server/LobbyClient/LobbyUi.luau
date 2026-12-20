@@ -19,7 +19,7 @@ local QUEUE_FAIL_TEXT: { [string]: string } = {
 local NOTICE_TEXT: { [string]: string } = {
 	NotFound = "방을 찾을 수 없어요",
 	Full = "방이 가득 찼어요",
-	MoveFailed = "방으로 이동하지 못했어요",
+	MoveFailed = "이동하지 못했어요",
 	HostLeft = "방장이 나가서 방이 닫혔어요",
 	HostTimeout = "방장이 돌아오지 않아 방이 닫혔어요",
 }
@@ -190,8 +190,11 @@ function LobbyUi.mount(net: LobbyNetwork.LobbyNetwork)
 		end
 	end
 
-	local function showNotice(text: string)
+	local function showNotice(text: string, keep: boolean?)
 		notice.Text = text
+		if keep then
+			return
+		end
 		local shown = text
 		task.delay(5, function()
 			if notice.Text == shown then
@@ -248,11 +251,14 @@ function LobbyUi.mount(net: LobbyNetwork.LobbyNetwork)
 	end)
 	net.room.state.subscribe(function(state: Types.Room?)
 		room = state
+		if state and notice.Text == "방장을 기다리는 중..." then
+			notice.Text = ""
+		end
 		render()
 	end)
 	net.room.notice.subscribe(function(n: Types.RoomNotice)
 		if n.kind == "WaitingForHost" then
-			showNotice("방장을 기다리는 중...")
+			showNotice("방장을 기다리는 중...", true)
 		else
 			showNotice(NOTICE_TEXT[n.reason or ""] or "알 수 없는 오류")
 		end
