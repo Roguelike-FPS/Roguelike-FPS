@@ -51,12 +51,19 @@ export type ClientNetwork = {
 		join: ClientCommand<nil>,
 		leave: ClientCommand<nil>,
 		state: ClientEvent<Types.MatchState>,
+		-- 로비 흐름 추가 (2026-12-20)
+		queue: ClientEvent<Types.QueueState>?,
+		surrender: ClientCommand<nil>?, -- 임시: 라운드 설계 후 제거
 	},
 	room: {
 		create: ClientCommand<boolean>,
 		join: ClientCommand<string>,
 		leave: ClientCommand<nil>,
 		state: ClientEvent<Types.Room?>,
+		-- 로비 흐름 추가 (2026-12-20)
+		selectMap: ClientCommand<string>?,
+		start: ClientCommand<nil>?,
+		notice: ClientEvent<Types.RoomNotice>?,
 	},
 	inventory: ClientEvent<Types.Inventory>,
 }
@@ -73,12 +80,19 @@ export type ServerNetwork = {
 		join: ServerCommand<nil>,
 		leave: ServerCommand<nil>,
 		state: ServerEvent<Types.MatchState>,
+		-- 로비 흐름 추가 (2026-12-20)
+		queue: ServerEvent<Types.QueueState>?,
+		surrender: ServerCommand<nil>?, -- 임시: 라운드 설계 후 제거
 	},
 	room: {
 		create: ServerCommand<boolean>,
 		join: ServerCommand<string>,
 		leave: ServerCommand<nil>,
 		state: ServerEvent<Types.Room?>,
+		-- 로비 흐름 추가 (2026-12-20)
+		selectMap: ServerCommand<string>?,
+		start: ServerCommand<nil>?,
+		notice: ServerEvent<Types.RoomNotice>?,
 	},
 	inventory: ServerEvent<Types.Inventory>,
 }

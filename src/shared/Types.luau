@@ -122,6 +122,9 @@ export type Room = {
 	hostId: PlayerId,
 	players: { PlayerId },
 	isPublic: boolean,
+	-- 로비 흐름 추가 (2026-12-20): id는 6자리 방 코드
+	mapId: string?,
+	status: RoomStatus?,
 }
 
 export type Inventory = {
@@ -136,6 +139,32 @@ export type Map = {
 	spawnB: Vector3,
 	boundsMin: Vector3,
 	boundsMax: Vector3,
+}
+
+-- 로비 흐름 추가 (2026-12-20)
+export type RoomStatus = "Open" | "Starting"
+
+export type QueueStatus = "Idle" | "Searching" | "Found" | "Teleporting" | "Failed"
+
+export type QueueState = {
+	status: QueueStatus,
+	elapsed: number?,
+	reason: string?,
+}
+
+export type RoomNoticeKind = "JoinFailed" | "Closed" | "WaitingForHost"
+
+export type RoomNoticeReason = "NotFound" | "Full" | "MoveFailed" | "HostLeft" | "HostTimeout"
+
+export type RoomNotice = {
+	kind: RoomNoticeKind,
+	reason: RoomNoticeReason?,
+}
+
+export type MapInfo = {
+	id: string,
+	name: string,
+	thumbnail: string,
 }
 
 return {}

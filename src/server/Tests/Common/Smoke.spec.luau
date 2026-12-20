@@ -1,0 +1,10 @@
+return function(ctx, t)
+	t.test("러너가 돈다", function()
+		t.eq(1 + 1, 2)
+	end)
+	t.test("서버 모듈은 테스트 복제본의 Shared를 본다", function()
+		local Paths = require((ctx.Server :: any).Common.Paths)
+		t.ok(Paths.Shared == ctx.Shared, "Paths.Shared가 복제본이어야 함")
+		t.ok(Paths.Server == ctx.Server, "Paths.Server가 복제본이어야 함")
+	end)
+end

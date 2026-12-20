@@ -12,6 +12,10 @@ export type ClientRequests = {
 	CreateRoom: boolean,
 	JoinRoom: string,
 	LeaveRoom: nil,
+	-- 로비 흐름 추가 (2026-12-20)
+	SelectRoomMap: string,
+	StartRoom: nil,
+	Surrender: nil, -- 임시: 라운드 설계 후 제거
 }
 
 export type ServerMessages = {
@@ -24,16 +28,21 @@ export type ServerMessages = {
 	MatchState: Types.MatchState,
 	RoomState: Types.Room?,
 	InventoryState: Types.Inventory,
+	-- 로비 흐름 추가 (2026-12-20)
+	QueueState: Types.QueueState,
+	RoomNotice: Types.RoomNotice,
 }
 
 export type EventName = "FireShot" | "Reload" | "Movement" | "SelectAugment" | "JoinQueue" | "LeaveQueue"
 	| "CreateRoom" | "JoinRoom" | "LeaveRoom" | "ShotFired" | "ProjectileImpact" | "HitConfirmed" | "WeaponState" | "PlayerState"
 	| "AugmentOffer" | "MatchState" | "RoomState" | "InventoryState"
+	| "SelectRoomMap" | "StartRoom" | "Surrender" | "QueueState" | "RoomNotice"
 
 local names: { EventName } = {
 	"FireShot", "Reload", "Movement", "SelectAugment", "JoinQueue", "LeaveQueue",
 	"CreateRoom", "JoinRoom", "LeaveRoom", "ShotFired", "ProjectileImpact", "HitConfirmed", "WeaponState",
 	"PlayerState", "AugmentOffer", "MatchState", "RoomState", "InventoryState",
+	"SelectRoomMap", "StartRoom", "Surrender", "QueueState", "RoomNotice",
 }
 
 return table.freeze(names)

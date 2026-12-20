@@ -1,0 +1,21 @@
+return function(ctx, t)
+	local RoomCode = require((ctx.Server :: any).Common.RoomCode)
+	t.test("생성 코드는 6자, 허용 문자만, 정규화 통과", function()
+		local rng = Random.new(7)
+		for _ = 1, 200 do
+			local c = RoomCode.generate(rng)
+			t.eq(#c, 6)
+			t.eq(RoomCode.normalize(c), c)
+		end
+	end)
+	t.test("공백 제거·대문자화", function()
+		t.eq(RoomCode.normalize(" ab2cd3 "), "AB2CD3")
+	end)
+	t.test("제외 문자·길이·타입 오류는 nil", function()
+		t.eq(RoomCode.normalize("AB0CD3"), nil)
+		t.eq(RoomCode.normalize("ABCDEFG"), nil)
+		t.eq(RoomCode.normalize("ABC"), nil)
+		t.eq(RoomCode.normalize(123456), nil)
+		t.eq(RoomCode.normalize(nil), nil)
+	end)
+end
