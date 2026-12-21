@@ -4,7 +4,8 @@
 export type Places = { lobby: number, match: number, devCommands: boolean? }
 
 local PLACES: { [number]: Places } = {
-	-- Task 12에서 채움: [GameId] = { lobby = 로비 장소 ID, match = 경기 장소 ID, devCommands = true },
+	-- 서형 테스트 게임 "로그라이크-FPS-로비". 팀 게임은 그룹 소유로 옮긴 뒤 추가한다.
+	[10791299494] = { lobby = 114910027094561, match = 89519240067687, devCommands = true },
 }
 
 local PlaceConfig = {}
