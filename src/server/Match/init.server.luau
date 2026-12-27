@@ -13,9 +13,13 @@ local Teleporter = require(Paths.Common.Teleporter)
 local MemoryStoreBackend = require(Paths.Common.Store.MemoryStoreBackend)
 local Net = require(Paths.Shared:WaitForChild("Net")) :: any
 
+local Characters = require(script.Characters)
+local CombatService = require(script.CombatService)
+local DevCommands = require(script.DevCommands)
 local MapLoader = require(script.MapLoader)
 local MatchFlow = require(script.MatchFlow)
-local DevCommands = require(script.DevCommands)
+local PlayerLoadout = require(script.PlayerLoadout)
+local WorldCaster = require(script.WorldCaster)
 
 local function now(): number
 	return DateTime.now().UnixTimestampMillis / 1000
@@ -50,25 +54,102 @@ end
 local rng = Random.new()
 local spawnA, spawnB = MapLoader.spawnCFrames(Instance.new("Folder"))
 
+local function delay(seconds: number, fn: () -> ())
+	task.delay(seconds, fn)
+end
+
 local teleporter = Teleporter.new({
 	teleportAsync = function(placeId: number, players: { Player }, options: TeleportOptions)
 		TeleportService:TeleportAsync(placeId, players, options)
 	end,
-	delay = function(seconds: number, fn: () -> ())
-		task.delay(seconds, fn)
+	delay = delay,
+})
+
+local function broadcast(name: string): (payload: any) -> ()
+	local remote = Remotes.get(name)
+	return function(payload: any)
+		remote:FireAllClients(payload)
+	end
+end
+
+local function sendTo(name: string): (userId: number, payload: any) -> ()
+	local remote = Remotes.get(name)
+	return function(userId: number, payload: any)
+		local player = Players:GetPlayerByUserId(userId)
+		if player then
+			remote:FireClient(player, payload)
+		end
+	end
+end
+
+local flow: MatchFlow.MatchFlow
+local combat = CombatService.new({
+	now = os.clock,
+	delay = delay,
+	cast = WorldCaster.new(workspace, Characters.all),
+	muzzle = Characters.muzzle,
+	setHealth = Characters.setHealth,
+	sendPlayer = broadcast("PlayerState"),
+	sendWeapon = sendTo("WeaponState"),
+	sendShot = broadcast("ShotFired"),
+	sendImpact = broadcast("ProjectileImpact"),
+	sendHit = sendTo("HitConfirmed"),
+	onDeath = function(userId: number)
+		flow:died(userId)
 	end,
 })
 
-local matchStateRemote = Remotes.get("MatchState")
+local function onHumanoidDied(userId: number)
+	combat:kill(userId)
+end
 
-local flow = MatchFlow.new({
+-- 모두 스폰한 뒤에 onReady를 부른다. 그사이 다른 준비가 시작됐으면 버린다.
+type Spawning = { player: Player, team: "A" | "B", at: CFrame }
+local prepareCount = 0
+local function prepare(players: { A: Player?, B: Player? }, onReady: () -> ())
+	prepareCount += 1
+	local current = prepareCount
+	local list: { Spawning } = {}
+	local function add(player: Player?, team: "A" | "B", at: CFrame)
+		if player then
+			local item: Spawning = { player = player, team = team, at = at }
+			table.insert(list, item)
+		end
+	end
+	add(players.A, "A", spawnA)
+	add(players.B, "B", spawnB)
+	local pending = #list
+	local failed: { number } = {}
+	for _, item in list do
+		task.spawn(function()
+			local spawned = Characters.spawn(item.player, item.at, onHumanoidDied)
+			if current ~= prepareCount then
+				return
+			end
+			if item.player.Parent == Players then
+				combat:prepare(item.player.UserId, item.team, PlayerLoadout.base())
+				if not spawned then
+					table.insert(failed, item.player.UserId)
+				end
+			end
+			pending -= 1
+			if pending == 0 then
+				onReady()
+				-- 끝내 스폰하지 못한 사람은 이 라운드를 진다(경기가 멈추지 않게).
+				for _, userId in failed do
+					combat:kill(userId)
+				end
+			end
+		end)
+	end
+end
+
+flow = MatchFlow.new({
 	store = MemoryStoreBackend.new(),
 	privateServerId = game.PrivateServerId,
 	isStudio = RunService:IsStudio(),
 	now = now,
-	delay = function(seconds: number, fn: () -> ())
-		task.delay(seconds, fn)
-	end,
+	delay = delay,
 	loadMap = function(mapId: string): string?
 		if not maps then
 			return nil
@@ -87,22 +168,14 @@ local flow = MatchFlow.new({
 		spawnA, spawnB = MapLoader.spawnCFrames(model)
 		return actual
 	end,
-	spawn = function(player: Player, side)
-		local ok, err = pcall(function()
-			player:LoadCharacter()
-			local character = player.Character
-			if character then
-				character:PivotTo(if side == "A" then spawnA else spawnB)
-			end
-		end)
-		if not ok then
-			warn("[Match] 스폰 실패", player.UserId, err)
-		end
+	prepare = prepare,
+	openCombat = function()
+		combat:open()
 	end,
-	sendState = function(state)
-		matchStateRemote:FireAllClients(state)
-		DevCommands.onState(state)
+	closeCombat = function()
+		combat:close()
 	end,
+	sendState = broadcast("MatchState"),
 	sendToLobby = function(players: { Player })
 		if not places then
 			for _, p in players do
@@ -121,22 +194,45 @@ flow:start()
 local function surrender(player: Player)
 	flow:surrender(player)
 end
-DevCommands.install(surrender)
+DevCommands.install(surrender, function(player: Player)
+	local opponent = flow:opponentOf(player.UserId)
+	if opponent then
+		combat:kill(opponent)
+	end
+end)
 Remotes.get("Surrender").OnServerEvent:Connect(surrender)
+Remotes.get("FireShot").OnServerEvent:Connect(function(player: Player, payload: any)
+	combat:fire(player.UserId, payload)
+end)
+Remotes.get("Reload").OnServerEvent:Connect(function(player: Player)
+	combat:reload(player.UserId)
+end)
+-- 이동 검증은 4단계에서 만든다. 받는 곳이 없으면 요청이 쌓여 경고가 나므로 받아서 버린다.
+Remotes.get("Movement").OnServerEvent:Connect(function() end)
+RunService.PostSimulation:Connect(function(dt: number)
+	combat:step(dt)
+end)
 
 TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum.TeleportResult)
 	teleporter:reportFailure(player, result)
 end)
-Players.PlayerAdded:Connect(function(player: Player)
-	flow:playerAdded(player)
-end)
-for _, player in Players:GetPlayers() do
-	task.spawn(function()
+-- 기기 로딩(입장 광고 포함)이 끝난 뒤에 도착한 것으로 본다.
+local function onPlayer(player: Player)
+	flow:playerJoined(player)
+	while player.Parent == Players and player.Presence ~= Enum.PlayerPresence.Connected do
+		player:GetPropertyChangedSignal("Presence"):Wait()
+	end
+	if player.Parent == Players then
 		flow:playerAdded(player)
-	end)
+	end
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in Players:GetPlayers() do
+	task.spawn(onPlayer, player)
 end
 Players.PlayerRemoving:Connect(function(player: Player)
 	teleporter:left(player)
+	combat:remove(player.UserId)
 	flow:playerRemoving(player)
 end)
 
