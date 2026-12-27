@@ -30,7 +30,7 @@
 | 방향 | 이벤트 | 데이터 | 용도 | 서버 |
 | --- | --- | --- | --- | --- |
 | S → C | `MatchState` | MatchState | 경기 ID, 맵, 참가자, 단계, 선택적 라운드 | 서버 연결 |
-| C → S | `Surrender` | nil | 임시 항복 요청. 경기 어댑터에는 아직 미연결 | 서버 연결 |
+| C → S | `Surrender` | nil | 임시 항복 요청. 경기 중 3번 키 | 서버 연결 |
 | C → S | `Movement` | MovementRequest | 이동 상태와 방향 | 계약만 |
 | C → S | `FireShot` | FireRequest | aimDirection으로 발사 요청 | 계약만 |
 | C → S | `Reload` | nil | 장전 요청 | 계약만 |
@@ -43,7 +43,11 @@
 | C → S | `SelectAugment` | AugmentSelection | offerId와 augmentId로 선택 요청 | 계약만 |
 | S → C | `InventoryState` | Inventory | 보유·장착 아이템과 재화 | 계약만 |
 
-> **경기 퇴장 주의** — 현재 어댑터의 `match.leave`는 `LeaveQueue`다. 경기 중 접속 종료는 서버의 `PlayerRemoving`이 감지한다. 경기에서 로비로 자발적으로 돌아가는 전용 요청은 아직 없다. Mock의 3·4번 키는 실제 항복·퇴장 연결을 검증하지 않는다.
+> **경기 퇴장 주의** — 현재 어댑터의 `match.leave`는 `LeaveQueue`다. 경기 중 접속 종료는 서버의 `PlayerRemoving`이 감지한다. 경기에서 로비로 자발적으로 돌아가는 전용 요청은 아직 없다. 3번은 공통 기권 요청이고 4번은 Mock 전용 이탈 시뮬레이션이다.
+
+## 패자 증강 연동 기준
+
+첫 판은 선택 없이 시작한다. 라운드가 끝나면 양쪽에 점수와 winner·loser가 포함된 RoundEnd를 보낸다. 3승이면 바로 MatchEnd로 전환한다. 그 외에는 완료된 라운드 번호와 loser를 유지한 AugmentSelection을 양쪽에 보내고, 패자에게만 같은 roundNumber의 AugmentOffer를 보낸다. 선택 승인 후 PlayerState를 갱신하고 다음 번호의 Countdown과 Fighting을 보낸다. 승자는 별도 입력 없이 대기한다.
 
 ## 구현 전에 합의할 데이터
 

@@ -27,6 +27,7 @@ function MockMatch.start(
 	local playerId = data.player.playerId
 	local opponentId = data.match.players[2]
 	local phase: Types.MatchPhase = "Waiting"
+	local opponentHealth = data.player.stats.maxHealth
 	local score = { A = 0, B = 0 }
 	local roundNumber = 0
 	local roundWinner: number? = nil
@@ -42,6 +43,9 @@ function MockMatch.start(
 
 	local function publish(nextPhase: Types.MatchPhase, remainingTime: number?)
 		phase = nextPhase
+		if phase == "Fighting" then
+			opponentHealth = data.player.stats.maxHealth
+		end
 		local round: Types.RoundState? = nil
 		if phase ~= "Waiting" then
 			round = {
@@ -127,6 +131,13 @@ function MockMatch.start(
 		task.delay(5, returnToRoom)
 	end
 
+	local surrender = assert(mock.network.match.surrender, "Mock requires Surrender")
+	local sendSurrender = surrender.send
+	surrender.send = function(payload)
+		sendSurrender(payload)
+		endMatch("Surrender")
+	end
+
 	local function finishRound(localWon: boolean)
 		if phase ~= "Fighting" then
 			return
@@ -147,7 +158,7 @@ function MockMatch.start(
 			end
 			if score.A >= WINS_REQUIRED or score.B >= WINS_REQUIRED then
 				publish("MatchEnd")
-				task.delay(1.5, function()
+				task.delay(5, function()
 					if currentSession == session and phase == "MatchEnd" then
 						returnToRoom()
 					end
@@ -189,6 +200,15 @@ function MockMatch.start(
 			end
 		end)
 	end
+
+	mock.network.combat.hit.subscribe(function(hit)
+		if phase == "Fighting" and hit.targetId == opponentId then
+			opponentHealth -= hit.damage
+			if opponentHealth <= 0 then
+				finishRound(true)
+			end
+		end
+	end)
 
 	mock.network.match.join.send = function(payload)
 		originalJoin(payload)
@@ -264,9 +284,7 @@ function MockMatch.start(
 			publish("Fighting")
 			showStatus("1라운드 시작 · 0 : 0")
 		end,
-		surrender = function()
-			endMatch("Surrender")
-		end,
+		surrender = function() surrender.send(nil) end,
 		leaveMatch = function()
 			endMatch("Left")
 		end,

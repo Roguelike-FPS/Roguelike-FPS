@@ -87,6 +87,7 @@ function MockNetwork.new(): Mock
 		match = {
 			join = command(requests, "JoinQueue"),
 			leave = command(requests, "LeaveQueue"),
+			surrender = command(requests, "Surrender"),
 			state = match,
 		},
 		room = {
