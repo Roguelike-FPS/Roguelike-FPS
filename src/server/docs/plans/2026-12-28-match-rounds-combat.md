@@ -46,8 +46,8 @@ RoundFlow.new({
 :start()  :died(userId)  :stop()  :state(): Types.RoundState  :decided(): number?
 ```
 
-- [ ] 실패하는 테스트: 1라운드 Countdown 3→2→1 후 Fighting이고 그때 openCombat / 준비가 늦으면 Fighting도 늦음 / 사망 → RoundEnd, 상대 1점, winner·loser, closeCombat / 이어진 사망은 점수 변화 없음 / 2초 뒤 번호 2의 Countdown, 점수 유지, winner 없음 / Countdown 중 사망 = 라운드 패배 / 3:0과 3:2에서 onWon 한 번, 새 라운드 없음 / stop 뒤 아무것도 보내지 않음 / 참가자 아닌 ID 무시
-- [ ] 실패 확인 → 구현 → 통과 확인 → 커밋
+- [x] 실패하는 테스트: 1라운드 Countdown 3→2→1 후 Fighting이고 그때 openCombat / 준비가 늦으면 Fighting도 늦음 / 사망 → RoundEnd, 상대 1점, winner·loser, closeCombat / 이어진 사망은 점수 변화 없음 / 2초 뒤 번호 2의 Countdown, 점수 유지, winner 없음 / Countdown 중 사망 = 라운드 패배 / 3:0과 3:2에서 onWon 한 번, 새 라운드 없음 / stop 뒤 아무것도 보내지 않음 / 참가자 아닌 ID 무시
+- [x] 실패 확인 → 구현 → 통과 확인 → 커밋
 
 ### Task 2: MatchFlow에 라운드 연결
 
@@ -62,8 +62,8 @@ flow:playerAdded(player)   -- 로딩 완료 = 도착
 flow:died(userId)
 ```
 
-- [ ] 실패하는 테스트: 두 명 도착 → Countdown 1 → Fighting / MatchEnd에 마지막 번호와 실제 점수 / 3승 → RoundsWon, 5초 뒤 로비 / Countdown·RoundEnd 중 이탈·항복 = 상대 승리 / 3승 확정 후 승자가 나가도 승자 유지 / 접속했지만 로딩 중이면 30초에 취소하지 않고 90초에 취소 / Studio 2인 = A/B로 실제 라운드, 끝나면 새 경기 ID / Studio 1인 사망 → 번호를 올려 다시 Fighting
-- [ ] 실패 확인 → 구현 → 기존 테스트 포함 통과 → 커밋
+- [x] 실패하는 테스트: 두 명 도착 → Countdown 1 → Fighting / MatchEnd에 마지막 번호와 실제 점수 / 3승 → RoundsWon, 5초 뒤 로비 / Countdown·RoundEnd 중 이탈·항복 = 상대 승리 / 3승 확정 후 승자가 나가도 승자 유지 / 접속했지만 로딩 중이면 30초에 취소하지 않고 90초에 취소 / Studio 2인 = A/B로 실제 라운드, 끝나면 새 경기 ID / Studio 1인 사망 → 번호를 올려 다시 Fighting
+- [x] 실패 확인 → 구현 → 기존 테스트 포함 통과 → 커밋
 
 ### Task 3: CombatService와 ProjectileSim
 
@@ -84,9 +84,9 @@ CombatService.new({ now, delay, cast, muzzle: (userId, direction) -> (Vector3?, 
 :kill(userId)  :remove(userId)  :step(dt)
 ```
 
-- [ ] 실패하는 테스트(Sim): 탄속 × 시간만큼 이동 / 벽에서 끝 / 300에서 끝 / 총구 앞 벽이면 즉시 끝 / clear하면 모두 종료 통지 / onEnd 안에서 clear해도 안전
-- [ ] 실패하는 테스트(Combat): prepare가 PlayerState·WeaponState 전송 / 닫혀 있으면 발사 무시 / 간격 0.3, 0.27 허용, 0.2 거절 / 탄약 0 → 자동 장전 1.5초 / 장전 중 발사 거절 / 가득 찬 장전 무시 / 잘못된 방향 값 무시 / 4발 명중 → 체력 0, onDeath 한 번 / 히트마커는 발사자에게만 / 라운드 종료 후 이전 장전 무효
-- [ ] 실패 확인 → 구현 → 통과 → 커밋
+- [x] 실패하는 테스트(Sim): 탄속 × 시간만큼 이동 / 벽에서 끝 / 300에서 끝 / 총구 앞 벽이면 즉시 끝 / clear하면 모두 종료 통지 / onEnd 안에서 clear해도 안전
+- [x] 실패하는 테스트(Combat): prepare가 PlayerState·WeaponState 전송 / 닫혀 있으면 발사 무시 / 간격 0.3, 0.27 허용, 0.2 거절 / 탄약 0 → 자동 장전 1.5초 / 장전 중 발사 거절 / 가득 찬 장전 무시 / 잘못된 방향 값 무시 / 4발 명중 → 체력 0, onDeath 한 번 / 히트마커는 발사자에게만 / 라운드 종료 후 이전 장전 무효
+- [x] 실패 확인 → 구현 → 통과 → 커밋
 
 ### Task 4: WorldCaster
 
@@ -96,23 +96,23 @@ CombatService.new({ now, delay, cast, muzzle: (userId, direction) -> (Vector3?, 
 
 벽은 중심선 `Raycast`(`RespectCanCollide`), 상대는 `Spherecast` + 겹침 검사. 상대에 닿은 지점까지 벽이 가로막으면 맞지 않은 것으로 한다.
 
-- [ ] 실패하는 테스트: 상대 명중 / 벽 뒤 상대는 벽에 맞음 / 얇은 벽 너머로 반경만 닿는 상대는 안 맞음 / 이미 겹친 상대 명중 / 본인·장신구·충돌 꺼진 파트 무시
-- [ ] 실패 확인 → 구현 → 통과 → 커밋
+- [x] 실패하는 테스트: 상대 명중 / 벽 뒤 상대는 벽에 맞음 / 얇은 벽 너머로 반경만 닿는 상대는 안 맞음 / 이미 겹친 상대 명중 / 본인·장신구·충돌 꺼진 파트 무시
+- [x] 실패 확인 → 구현 → 통과 → 커밋
 
 ### Task 5: 실제 연결
 
 **Files:** Create `Match/Characters.luau`; Modify `Match/init.server.luau`, `Match/DevCommands.luau`
 
-- [ ] `Characters`: `LoadCharacterAsync` 후 위치 이동, `Health` 스크립트 제거, `Died` 연결, 총구 위치 계산, 체력 반영
-- [ ] `init`: 새 이벤트 연결, `Presence` 대기, 매 프레임 `step`
-- [ ] `DevCommands`: 상태 줄 제거, `/라운드승` 추가
-- [ ] 게이트 통과 → 커밋
+- [x] `Characters`: `LoadCharacterAsync` 후 위치 이동, `Health` 스크립트 제거, `Died` 연결, 총구 위치 계산, 체력 반영
+- [x] `init`: 새 이벤트 연결, `Presence` 대기, 매 프레임 `step`
+- [x] `DevCommands`: 상태 줄 제거, `/라운드승` 추가
+- [x] 게이트 통과 → 커밋
 
 ### Task 6: Studio 2인 자동 검증
 
 로컬 테스트 장소에서만, 실제 `src/client`를 `UseMock=false`로 실행한다. 저장소에는 넣지 않는다.
 
-- [ ] 서버와 클라이언트가 계산한 총구 위치 차이를 잰다. 0.4스터드를 넘으면 계산을 바꾼다.
-- [ ] 양쪽 조작 가능, 명중 데미지, 벽 차단, 장전 중 발사 거절을 확인
-- [ ] 3:0과 3:2가 MatchEnd에서 멈추고 두 화면의 점수 문구가 같은지, 진 사람이 다음 라운드에 다시 조작되는지 확인
-- [ ] 전투 중 한 명 이탈 → 남은 쪽 승리
+- [x] 서버와 클라이언트가 계산한 총구 위치 차이를 잰다. 0.4스터드를 넘으면 계산을 바꾼다. → 연타할 때 약 1.8이라 `ArmPose`를 추가했다. 이후 연타 0.3~0.5, 첫 발은 대부분 0.1 이하.
+- [x] 양쪽 조작 가능, 명중 데미지, 벽 차단, 장전 중 발사 거절을 확인
+- [x] 3:0과 3:2가 MatchEnd에서 멈추고 두 화면의 점수 문구가 같은지, 진 사람이 다음 라운드에 다시 조작되는지 확인
+- [x] 전투 중 한 명 이탈 → 남은 쪽 승리

@@ -3,10 +3,17 @@
 -- WalkSpeed·JumpPower는 건드리지 않는다. 클라이언트가 PlayerState를 받아 직접 적용한다(설계서 3절 규칙 7).
 local Players = game:GetService("Players")
 
+local ArmPose = require(script.Parent.ArmPose)
+
 local BARREL_LENGTH = 1.5
+-- 지연이 큰 사람은 바로 전 발사를 아직 못 봤을 수 있어 몇 발을 기억한다.
+local SHOT_MEMORY = 4
 local SPAWN_TRIES = 3
 
 local Characters = {}
+
+-- 새 캐릭터가 생기면 이전 기록은 저절로 사라진다.
+local recentShots: { [Model]: { ArmPose.Shot } } = setmetatable({}, { __mode = "k" }) :: any
 
 local function humanoidOf(player: Player): Humanoid?
 	local character = player.Character
@@ -63,7 +70,8 @@ function Characters.setHealth(userId: number, health: number, maxHealth: number)
 	end
 end
 
--- 몸 중심과 총구. 총구는 클라이언트 AimController와 같은 식(오른손 + 방향 × 1.5)이다.
+-- 이번 발사의 몸 중심과 총구. 총구는 클라이언트 AimController와 같은 식(오른손 + 방향 × 1.5)이다.
+-- 발사가 확정됐을 때 한 번만 부른다(다음 발사의 팔 자세를 위해 기록한다).
 function Characters.muzzle(userId: number, direction: Vector3): (Vector3?, Vector3?)
 	local player = Players:GetPlayerByUserId(userId)
 	local humanoid = player and humanoidOf(player)
@@ -79,6 +87,18 @@ function Characters.muzzle(userId: number, direction: Vector3): (Vector3?, Vecto
 		grip = if attachment and attachment:IsA("Attachment")
 			then attachment.WorldPosition
 			else hand.CFrame:PointToWorldSpace(Vector3.new(0, -hand.Size.Y * 0.35, 0))
+	end
+	local upperArm = character and character:FindFirstChild("RightUpperArm")
+	local shoulder = upperArm and upperArm:FindFirstChild("RightShoulderRigAttachment")
+	if player and character and character:IsA("Model") and shoulder and shoulder:IsA("Attachment") then
+		local shots = recentShots[character] or {}
+		local now = os.clock()
+		grip = ArmPose.grip(grip, shoulder.WorldPosition, root.CFrame.UpVector, shots, now, player:GetNetworkPing())
+		table.insert(shots, { at = now, direction = direction })
+		if #shots > SHOT_MEMORY then
+			table.remove(shots, 1)
+		end
+		recentShots[character] = shots
 	end
 	return root.Position, grip + direction * BARREL_LENGTH
 end
