@@ -57,7 +57,8 @@ function WorldCaster.new(world: WorldRoot, characters: () -> { [number]: Model }
 					if hit and hit.Distance < bestDistance then
 						local center = from + delta.Unit * hit.Distance
 						if visible(center, hit.Position) then
-							best = { position = hit.Position, targetId = userId }
+							local found: ProjectileSim.CastHit = { position = hit.Position, targetId = userId }
+							best = found
 							bestDistance = hit.Distance
 						end
 					end

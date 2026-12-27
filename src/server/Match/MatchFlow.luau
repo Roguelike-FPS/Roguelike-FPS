@@ -141,7 +141,7 @@ function MatchFlow.new(deps: Deps): MatchFlow
 			openCombat = deps.openCombat,
 			closeCombat = deps.closeCombat,
 			onWon = function(winnerUserId)
-				self.finish(self :: any, winnerUserId, "RoundsWon")
+				(self :: any):finish(winnerUserId, "RoundsWon")
 			end,
 		})
 		rounds = flow

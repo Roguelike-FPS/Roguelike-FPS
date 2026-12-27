@@ -77,9 +77,16 @@ function CombatService.new(deps: Deps): CombatService
 		deps.sendWeapon(f.userId, { weaponId = f.weapon.id, ammo = f.ammo, reloading = f.reloading })
 	end
 
+	local function cancelReload(f: Fighter)
+		if f.reloading then
+			f.reloading = false
+			sendWeapon(f)
+		end
+	end
+
 	local function die(f: Fighter)
 		f.stats.health = 0
-		f.reloading = false
+		cancelReload(f)
 		deps.setHealth(f.userId, 0, f.stats.maxHealth)
 		sendPlayer(f)
 		deps.onDeath(f.userId)
@@ -159,10 +166,7 @@ function CombatService.new(deps: Deps): CombatService
 		isOpen = false
 		sim:clear()
 		for _, f in fighters do
-			if f.reloading then
-				f.reloading = false
-				sendWeapon(f)
-			end
+			cancelReload(f)
 		end
 	end
 
