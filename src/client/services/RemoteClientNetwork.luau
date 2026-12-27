@@ -27,7 +27,6 @@ local function event<T>(resolve: ResolveRemote, name: Net.EventName): Interfaces
 	}
 end
 
--- Inject the server team's RemoteEvent resolver once the transport location is agreed.
 function RemoteClientNetwork.new(resolve: ResolveRemote): Interfaces.ClientNetwork
 	return {
 		combat = {
@@ -41,7 +40,12 @@ function RemoteClientNetwork.new(resolve: ResolveRemote): Interfaces.ClientNetwo
 		movement = command(resolve, "Movement"),
 		player = event(resolve, "PlayerState"),
 		augment = { select = command(resolve, "SelectAugment"), offer = event(resolve, "AugmentOffer") },
-		match = { join = command(resolve, "JoinQueue"), leave = command(resolve, "LeaveQueue"), state = event(resolve, "MatchState") },
+		match = {
+			join = command(resolve, "JoinQueue"),
+			leave = command(resolve, "LeaveQueue"),
+			state = event(resolve, "MatchState"),
+			surrender = command(resolve, "Surrender"),
+		},
 		room = {
 			create = command(resolve, "CreateRoom"),
 			join = command(resolve, "JoinRoom"),

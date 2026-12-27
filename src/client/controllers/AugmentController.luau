@@ -24,8 +24,10 @@ function AugmentController.new(playerId: Types.PlayerId, network: Interfaces.Cli
 		end
 	end)
 	local disconnectOffer = network.augment.offer.subscribe(function(nextOffer)
+		if selectedOfferId == nextOffer.id then
+			return
+		end
 		offer = nextOffer
-		selectedOfferId = nil
 	end)
 	local disconnectPlayer = network.player.subscribe(function(player)
 		if player.playerId == playerId then
@@ -38,7 +40,8 @@ function AugmentController.new(playerId: Types.PlayerId, network: Interfaces.Cli
 		local current = state
 		local pending = offer
 		if not current or current.phase ~= "AugmentSelection" or not current.round
-			or current.round.loser ~= playerId or not pending or pending.roundNumber ~= current.round.number
+			or current.round.loser ~= playerId or math.max(current.round.score.A, current.round.score.B) >= 3
+			or not pending or pending.roundNumber ~= current.round.number
 			or selectedOfferId == pending.id then
 			return nil
 		end

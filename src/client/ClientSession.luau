@@ -34,7 +34,7 @@ function ClientSession.new(player: Player, network: Interfaces.ClientNetwork, re
 
 	local function updateControls()
 		local current = state
-		local inMatch = current ~= nil and current.round ~= nil and table.find(current.players, player.UserId) ~= nil
+		local inMatch = current ~= nil and table.find(current.players, player.UserId) ~= nil
 		local enabled = inMatch and current ~= nil and current.phase == "Fighting" and alive and not eliminated
 		movement.setEnabled(enabled)
 		combat.setEnabled(enabled)
@@ -60,8 +60,9 @@ function ClientSession.new(player: Player, network: Interfaces.ClientNetwork, re
 	end
 
 	local match = MatchController.new(network, function(nextState)
-		local key = if nextState.round then nextState.id .. ":" .. tostring(nextState.round.number) else nil
-		if key ~= roundKey then
+		local key = if nextState.phase == "Waiting" then nil
+			elseif nextState.round then nextState.id .. ":" .. tostring(nextState.round.number) else nextState.id
+		if key ~= roundKey or (state and state.phase == "MatchEnd" and nextState.phase == "Fighting") then
 			roundKey = key
 			eliminated = false
 			resetControllers()
