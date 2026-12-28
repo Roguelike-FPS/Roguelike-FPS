@@ -46,9 +46,9 @@ PlayerLoadout.base(): Loadout                                   -- compute({})
 ```
 `CombatService:prepare`의 모양은 그대로다. `PlayerState.augments`에 빈 표 대신 `loadout.augments`를 보낸다.
 
-- [ ] 실패하는 테스트(Loadout): 증강 없음 = 100/100/16/50, 간격 0.3, 장전 1.5 / Health 2 → 체력과 최대 체력 140 / MoveSpeed 1 → 18 / JumpPower 1 → 60 / FireRate 2 → 0.2 / ReloadSpeed 2 → 1.0 (소수 비교는 오차 1e-6 허용) / 두 종류를 함께 적용 / 같은 목록으로 두 번 계산해도 같은 값 / 결과를 고쳐도 다음 계산에 영향 없음
-- [ ] 실패하는 테스트(Combat): Health 1로 준비하면 PlayerState 체력 120, `augments`에 `Health` 레벨 1 / FireRate 2이면 0.2초 뒤 발사 승인 / ReloadSpeed 2이면 1.0초에 장전 완료
-- [ ] 실패 확인 → 구현 → 기존 테스트 포함 통과 → 커밋
+- [x] 실패하는 테스트(Loadout): 증강 없음 = 100/100/16/50, 간격 0.3, 장전 1.5 / Health 2 → 체력과 최대 체력 140 / MoveSpeed 1 → 18 / JumpPower 1 → 60 / FireRate 2 → 0.2 / ReloadSpeed 2 → 1.0 (소수 비교는 오차 1e-6 허용) / 두 종류를 함께 적용 / 같은 목록으로 두 번 계산해도 같은 값 / 결과를 고쳐도 다음 계산에 영향 없음
+- [x] 실패하는 테스트(Combat): Health 1로 준비하면 PlayerState 체력 120, `augments`에 `Health` 레벨 1 / FireRate 2이면 0.2초 뒤 발사 승인 / ReloadSpeed 2이면 1.0초에 장전 완료
+- [x] 실패 확인 → 구현 → 기존 테스트 포함 통과 → 커밋
 
 ### Task 2: AugmentService
 
@@ -68,8 +68,8 @@ AugmentService.new({
 ```
 제안 ID는 서버가 켜져 있는 동안 겹치지 않는 번호(`offer-1`, `offer-2` …)를 쓴다. 후보는 가중치로 뽑되 한 제안 안에서 겹치지 않고 최대 레벨인 것은 뺀다. 후보가 하나도 없으면 제안 없이 바로 `onDone`.
 
-- [ ] 실패하는 테스트: 서로 다른 후보 3개를 본인에게만 보냄 / 처음 얻는 것은 level 1, 보유 중이면 +1 / 최대 레벨은 후보에서 빠짐 / 고르면 `owned`에 반영되고 `onDone` 한 번 / 같은 증강을 다시 고르면 항목이 늘지 않고 레벨만 오름 / 두 번째 선택 무시 / Review Focus 2의 잘못된 요청 전부 무시하고 그 뒤 정상 선택은 됨 / 15초에 후보 중 하나를 자동 선택 / 자동 선택 뒤 늦은 요청 무시 / 먼저 고르면 15초 타이머는 아무 일도 안 함 / `reset` 뒤 보유 목록이 비고 이전 타이머도 무효
-- [ ] 실패 확인 → 구현 → 통과 → 커밋
+- [x] 실패하는 테스트: 서로 다른 후보 3개를 본인에게만 보냄 / 처음 얻는 것은 level 1, 보유 중이면 +1 / 최대 레벨은 후보에서 빠짐 / 고르면 `owned`에 반영되고 `onDone` 한 번 / 같은 증강을 다시 고르면 항목이 늘지 않고 레벨만 오름 / 두 번째 선택 무시 / Review Focus 2의 잘못된 요청 전부 무시하고 그 뒤 정상 선택은 됨 / 15초에 후보 중 하나를 자동 선택 / 자동 선택 뒤 늦은 요청 무시 / 먼저 고르면 15초 타이머는 아무 일도 안 함 / `reset` 뒤 보유 목록이 비고 이전 타이머도 무효
+- [x] 실패 확인 → 구현 → 통과 → 커밋
 
 ### Task 3: 라운드에 선택 단계 추가
 
@@ -84,29 +84,29 @@ resetAugments: () -> ()
 ```
 RoundEnd 2초 뒤 3승이면 지금처럼 `onWon`, 아니면 `AugmentSelection`을 보내고 `selectAugment`를 부른다. `onDone`이 오면 다음 `Countdown`. 단계나 번호가 바뀐 뒤에 온 `onDone`은 무시한다. 테스트의 가짜 `selectAugment`는 기본으로 바로 `onDone`을 불러 기존 테스트의 시간 계산을 유지한다.
 
-- [ ] 실패하는 테스트(Round): AugmentSelection에 끝난 라운드의 번호·점수·winner·loser와 `remainingTime` 15 / 상태를 보낸 **다음에** `selectAugment(패자, 번호)` / `onDone` 전에는 100초가 지나도 다음 라운드가 없고 전투는 닫힘 / `onDone` → 번호 +1 Countdown / `onDone` 두 번 불러도 라운드는 하나만 진행 / 선택 중 사망은 점수·단계 변화 없음 / 3승이면 `selectAugment`를 부르지 않음 / `stop` 뒤 `onDone` 무시
-- [ ] 실패하는 테스트(Match): 1라운드 시작 전에는 `selectAugment`를 부르지 않음 / 선택 중 패자 이탈, 승자 이탈, 항복 → 각각 상대 승리, 5초 뒤 로비, 새 라운드 없음 / 경기가 끝나면 `resetAugments` 한 번 / Studio 2인에서 새 경기가 시작돼도 이전 증강 없음
-- [ ] 실패 확인 → 구현 → 기존 테스트 포함 통과 → 커밋
+- [x] 실패하는 테스트(Round): AugmentSelection에 끝난 라운드의 번호·점수·winner·loser와 `remainingTime` 15 / 상태를 보낸 **다음에** `selectAugment(패자, 번호)` / `onDone` 전에는 100초가 지나도 다음 라운드가 없고 전투는 닫힘 / `onDone` → 번호 +1 Countdown / `onDone` 두 번 불러도 라운드는 하나만 진행 / 선택 중 사망은 점수·단계 변화 없음 / 3승이면 `selectAugment`를 부르지 않음 / `stop` 뒤 `onDone` 무시
+- [x] 실패하는 테스트(Match): 1라운드 시작 전에는 `selectAugment`를 부르지 않음 / 선택 중 패자 이탈, 승자 이탈, 항복 → 각각 상대 승리, 5초 뒤 로비, 새 라운드 없음 / 경기가 끝나면 `resetAugments` 한 번 / Studio 2인에서 새 경기가 시작돼도 이전 증강 없음
+- [x] 실패 확인 → 구현 → 기존 테스트 포함 통과 → 커밋
 
 ### Task 4: 실제 연결
 
 **Files:** Modify `Match/init.server.luau`
 
-- [ ] `AugmentService`를 만들어 `selectAugment`·`resetAugments`에 연결하고, `AugmentOffer`는 `sendTo`(본인만)로 보낸다
-- [ ] `SelectAugment` 이벤트 → `augments:select(player.UserId, payload)`
-- [ ] 스폰 준비에서 `PlayerLoadout.base()` 대신 `PlayerLoadout.compute(augments:owned(userId))`
-- [ ] 게이트 통과 → 커밋
+- [x] `AugmentService`를 만들어 `selectAugment`·`resetAugments`에 연결하고, `AugmentOffer`는 `sendTo`(본인만)로 보낸다
+- [x] `SelectAugment` 이벤트 → `augments:select(player.UserId, payload)`
+- [x] 스폰 준비에서 `PlayerLoadout.base()` 대신 `PlayerLoadout.compute(augments:owned(userId))`
+- [x] 게이트 통과 → 커밋
 
 ### Task 5: Studio 2인 자동 검증
 
 `local-test/bot`의 경기 봇을 고쳐 실제 `src/client`와 함께 돌린다. 봇은 저장소에 넣지 않는다.
 
-- [ ] 3:2 경기: 1~4라운드 뒤 패자 화면에만 후보 3개, 승자는 "상대 증강 선택 중", 5라운드 뒤에는 후보 없이 MatchEnd
-- [ ] 고른 증강에 맞게 다음 라운드의 `Humanoid.MaxHealth`, `WalkSpeed`, `JumpPower`, 실제 발사 간격, 장전 시간이 바뀜
-- [ ] 한 번은 고르지 않고 15초를 넘겨 자동 선택과 다음 라운드 시작을 확인
-- [ ] 연사 레벨 2(간격 0.2초)로 연타해 탄환이 조준점에서 벗어난 거리를 잰다. 0.5스터드를 넘으면 `ArmPose`를 고친다(실패하는 테스트 먼저)
-- [ ] 선택 중 한 명이 나가면 남은 쪽 승리, 이어진 새 경기에서 두 사람 모두 기본 능력치
-- [ ] 로비 장소의 테스트도 다시 통과. 스펙 상태를 "0~3단계 구현"으로, 7절에 `AugmentCatalog`를 추가 → 커밋
+- [x] 3:2 경기: 1~4라운드 뒤 패자 화면에만 후보 3개, 승자는 "상대 증강 선택 중", 5라운드 뒤에는 후보 없이 MatchEnd
+- [x] 고른 증강에 맞게 다음 라운드의 `Humanoid.MaxHealth`, `WalkSpeed`, `JumpPower`, 실제 발사 간격, 장전 시간이 바뀜
+- [x] 한 번은 고르지 않고 15초를 넘겨 자동 선택과 다음 라운드 시작을 확인
+- [x] 연사 레벨 2(간격 0.2초)로 연타해 탄환이 조준점에서 벗어난 거리를 잰다. 0.5스터드를 넘으면 `ArmPose`를 고친다(실패하는 테스트 먼저) → 최대 0.53. 함께 잰 기본총 간격(0.3초)에서 최대 1.47이 나와 `ArmPose`가 팔을 서서히 내리도록 고쳤다. 이후 최대 0.54.
+- [x] 선택 중 한 명이 나가면 남은 쪽 승리, 이어진 새 경기에서 두 사람 모두 기본 능력치
+- [x] 로비 장소의 테스트도 다시 통과. 스펙 상태를 "0~3단계 구현"으로, 7절에 `AugmentCatalog`를 추가 → 커밋
 
 ### Task 6: 경기 장소 정리 (Studio, 코드 변경 없음)
 
@@ -145,4 +145,5 @@ PR 병합 후 로비·경기 장소를 모두 최신 코드로 게시하고 확�
 | 연사·장전 변경값 전달 | 보내지 않는다. 서버가 간격과 장전 시간을 계산하고, 클라이언트는 지금처럼 `WeaponState`의 탄약과 장전 여부만 본다. 나중에 장전 게이지를 만들면 그때 필드 추가를 합의한다 |
 | 증강 ID·수치 | 클라이언트 Mock과 같은 ID와 수치. 샷건만 후보에서 뺀다 |
 | 제한시간 | 15초, 지나면 서버가 자동 선택 |
-| 증강 선택 중 기권 | 서버는 받지만 클라이언트의 3 키는 전투 중에만 요청을 보낸다(`MatchController.surrender`). 필요하면 희재가 조건을 넓힌다 |
+| 증강 선택 중 기권 | 해결됨. 클라이언트 PR 17번부터 3 키가 증강 선택 중에도 요청을 보낸다 |
+| 남은 시간 표시 | 서버가 `remainingTime`을 매초 보낸다. 클라이언트 PR 17번이 화면에 표시한다 |
