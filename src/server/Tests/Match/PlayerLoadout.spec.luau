@@ -1,0 +1,61 @@
+return function(ctx, t)
+	local PlayerLoadout = require((ctx.Server :: any).Match.PlayerLoadout)
+	local AugmentCatalog = require((ctx.Server :: any).Match.AugmentCatalog)
+
+	local function near(actual: number, expected: number)
+		t.ok(math.abs(actual - expected) < 1e-6, string.format("expected %g, got %g", expected, actual))
+	end
+
+	t.test("증강이 없으면 기본 능력치와 기본총", function()
+		local l = PlayerLoadout.compute({})
+		t.eq(l.stats.health, 100)
+		t.eq(l.stats.maxHealth, 100)
+		t.eq(l.stats.moveSpeed, 16)
+		t.eq(l.stats.jumpPower, 50)
+		near(l.weapon.fireInterval, 0.3)
+		near(l.weapon.reloadTime, 1.5)
+		t.eq(#l.augments, 0)
+	end)
+	t.test("체력 2레벨은 체력과 최대 체력 140", function()
+		local l = PlayerLoadout.compute({ { id = "Health", level = 2 } })
+		t.eq(l.stats.health, 140)
+		t.eq(l.stats.maxHealth, 140)
+	end)
+	t.test("이동 +2, 점프 +10", function()
+		t.eq(PlayerLoadout.compute({ { id = "MoveSpeed", level = 1 } }).stats.moveSpeed, 18)
+		t.eq(PlayerLoadout.compute({ { id = "JumpPower", level = 1 } }).stats.jumpPower, 60)
+	end)
+	t.test("연사 2레벨은 0.2초 간격, 장전 2레벨은 1초", function()
+		near(PlayerLoadout.compute({ { id = "FireRate", level = 2 } }).weapon.fireInterval, 0.2)
+		near(PlayerLoadout.compute({ { id = "ReloadSpeed", level = 2 } }).weapon.reloadTime, 1)
+	end)
+	t.test("여러 증강을 함께 적용하고, 두 번 계산해도 쌓이지 않는다", function()
+		local owned = { { id = "Health", level = 1 }, { id = "MoveSpeed", level = 2 } }
+		PlayerLoadout.compute(owned)
+		local l = PlayerLoadout.compute(owned)
+		t.eq(l.stats.maxHealth, 120)
+		t.eq(l.stats.moveSpeed, 20)
+		t.eq(#l.augments, 2)
+	end)
+	t.test("모르는 증강은 무시한다", function()
+		t.eq(PlayerLoadout.compute({ { id = "Nope", level = 1 } }).stats.health, 100)
+	end)
+	t.test("결과를 고쳐도 보유 목록과 다음 계산에 영향이 없다", function()
+		local owned = { { id = "Health", level = 1 } }
+		local l = PlayerLoadout.compute(owned)
+		l.stats.maxHealth = 1
+		l.augments[1].level = 9
+		t.eq(owned[1].level, 1)
+		t.eq(PlayerLoadout.compute(owned).stats.maxHealth, 120)
+	end)
+	t.test("증강 표는 클라이언트가 이름을 아는 5종, 최대 3레벨", function()
+		local ids = {}
+		for _, augment in AugmentCatalog.all() do
+			table.insert(ids, augment.id)
+			t.eq(augment.maxLevel, 3)
+		end
+		table.sort(ids)
+		t.eq(table.concat(ids, ","), "FireRate,Health,JumpPower,MoveSpeed,ReloadSpeed")
+		t.eq(AugmentCatalog.get("Shotgun"), nil)
+	end)
+end
