@@ -10,12 +10,7 @@ local MockMatch = {}
 local WINS_REQUIRED = 3
 local COUNTDOWN_SECONDS = 3
 local OFFER_SECONDS = 15
-local OFFER_ROTATION = {
-	{ "Shotgun", "Health", "MoveSpeed" },
-	{ "JumpPower", "FireRate", "ReloadSpeed" },
-	{ "Health", "MoveSpeed", "JumpPower" },
-	{ "FireRate", "ReloadSpeed", "Shotgun" },
-}
+local CANDIDATES = { "Health", "MoveSpeed", "JumpPower", "FireRate", "ReloadSpeed" }
 
 -- This mock drives the existing client contract for local development.
 function MockMatch.start(
@@ -121,9 +116,10 @@ function MockMatch.start(
 	end
 
 	local function endMatch(reason: "Surrender" | "Left")
-		if phase ~= "Fighting" then
+		if phase ~= "Fighting" and phase ~= "AugmentSelection" then
 			return
 		end
+		pendingOffer = nil
 		roundWinner, roundLoser = opponentId, playerId
 		publish("MatchEnd")
 		showStatus(if reason == "Surrender" then "항복 처리됨 · 상대 승리" else "경기 퇴장 처리됨 · 상대 승리")
@@ -136,6 +132,28 @@ function MockMatch.start(
 	surrender.send = function(payload)
 		sendSurrender(payload)
 		endMatch("Surrender")
+	end
+
+	local function applyChoice(offer: Types.AugmentOffer, id: string)
+		for _, candidate in offer.choices do
+			if candidate.id == id then
+				pendingOffer = nil
+				local existing = false
+				for _, augment in owned do
+					if augment.id == candidate.id then
+						augment.level = candidate.level
+						existing = true
+						break
+					end
+				end
+				if not existing then
+					table.insert(owned, table.clone(candidate))
+				end
+				print("[MockMatch] Selected", candidate.id, candidate.level)
+				startRound()
+				return
+			end
+		end
 	end
 
 	local function finishRound(localWon: boolean)
@@ -173,8 +191,9 @@ function MockMatch.start(
 				end)
 			else
 				local choices: { Types.OwnedAugment } = {}
-				local candidates = OFFER_ROTATION[(roundNumber - 1) % #OFFER_ROTATION + 1]
-				for _, id in candidates do
+				local candidates = table.clone(CANDIDATES)
+				for _ = 1, 3 do
+					local id = assert(table.remove(candidates, math.random(#candidates)), "Missing augment")
 					local level = 1
 					for _, augment in owned do
 						if augment.id == id then
@@ -189,14 +208,20 @@ function MockMatch.start(
 					choices = choices,
 				}
 				pendingOffer = offer
-				publish("AugmentSelection")
+				publish("AugmentSelection", OFFER_SECONDS)
 				mock.emit.augmentOffer(offer)
 				print(string.format("[MockMatch] Select augment: 7 %s / 8 %s / 9 %s", choices[1].id, choices[2].id, choices[3].id))
-				task.delay(OFFER_SECONDS, function()
-					if currentSession == session and pendingOffer == offer then
-						startRound()
+				for remaining = OFFER_SECONDS - 1, 0, -1 do
+					task.wait(1)
+					if currentSession ~= session or phase ~= "AugmentSelection" or pendingOffer ~= offer then
+						return
 					end
-				end)
+					if remaining == 0 then
+						applyChoice(offer, choices[math.random(#choices)].id)
+					else
+						publish("AugmentSelection", remaining)
+					end
+				end
 			end
 		end)
 	end
@@ -243,25 +268,7 @@ function MockMatch.start(
 		if phase ~= "AugmentSelection" or not offer or selection.offerId ~= offer.id then
 			return
 		end
-		for _, candidate in offer.choices do
-			if candidate.id == selection.augmentId then
-				pendingOffer = nil
-				local existing = false
-				for _, augment in owned do
-					if augment.id == candidate.id then
-						augment.level = candidate.level
-						existing = true
-						break
-					end
-				end
-				if not existing then
-					table.insert(owned, table.clone(candidate))
-				end
-				print("[MockMatch] Selected", candidate.id, candidate.level)
-				startRound()
-				return
-			end
-		end
+		applyChoice(offer, selection.augmentId)
 	end
 
 	mock.emit.room(data.room)

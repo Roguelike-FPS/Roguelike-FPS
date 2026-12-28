@@ -40,8 +40,18 @@ status.TextScaled = true
 status.Text = "경기 상태 수신 중"
 statusGui.Parent = player:WaitForChild("PlayerGui")
 
+local scheduleRefresh: () -> ()
+local function choose(offerId: string, id: string)
+	local current = augment.getOffer()
+	if current and current.id == offerId and augment.select(id) then
+		scheduleRefresh()
+	end
+end
+local renderAugments = require(script.ui.AugmentHud).new(statusGui, choose)
 local function refresh()
 	local state = match.getState()
+	local active = state and state.phase ~= "Waiting" and state.phase ~= "MatchEnd"
+	renderAugments(augment.getOffer(), if active then augment.getPlayerStats() else nil, augment.getOwned())
 	if not state or (mock and state.phase == "Waiting") then
 		return
 	end
@@ -55,15 +65,17 @@ local function refresh()
 	elseif state.phase == "Countdown" then
 		message = "준비 " .. tostring(if round then round.remainingTime or "" else "")
 	elseif state.phase == "AugmentSelection" then
-		message = if round and round.loser == player.UserId then "증강 응답 대기" else "상대 증강 선택 중"
-		local offer = augment.getOffer()
-		if offer then
-			local labels = {}
-			for i, choice in offer.choices do
-				table.insert(labels, string.format("[%d] %s Lv.%d", 6 + i, choice.id, choice.level))
-			end
-			message = table.concat(labels, "   ")
+		if augment.getOffer() then
+			message = "증강 선택 · 클릭 또는 7 / 8 / 9"
+		elseif round and round.loser == player.UserId then
+			message = "증강 응답 대기"
+		else
+			message = "상대 증강 선택 중"
 		end
+		if round and round.remainingTime then
+			message ..= " · " .. math.ceil(round.remainingTime) .. "초"
+		end
+		message ..= " · 3 기권"
 	elseif state.phase == "RoundEnd" or state.phase == "MatchEnd" then
 		local result = if round and round.winner
 			then (if round.winner == player.UserId then "승리" else "패배")
@@ -73,11 +85,12 @@ local function refresh()
 	status.Text = prefix .. message
 end
 
-local function scheduleRefresh()
+scheduleRefresh = function()
 	task.defer(refresh)
 end
 network.match.state.subscribe(scheduleRefresh)
 network.augment.offer.subscribe(scheduleRefresh)
+network.player.subscribe(scheduleRefresh)
 refresh()
 
 local actions: { [Enum.KeyCode]: () -> () } = { [Enum.KeyCode.Three] = match.surrender }
@@ -85,8 +98,8 @@ for i, key in { Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine } do
 	actions[key] = function()
 		local offer = augment.getOffer()
 		local choice = offer and offer.choices[i]
-		if choice and augment.select(choice.id) then
-			scheduleRefresh()
+		if offer and choice then
+			choose(offer.id, choice.id)
 		end
 	end
 end

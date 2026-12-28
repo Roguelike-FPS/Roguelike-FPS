@@ -31,7 +31,7 @@ function MatchController.new(network: Interfaces.ClientNetwork, onStateChanged: 
 		end,
 		surrender = function()
 			local request = network.match.surrender
-			if state and state.phase == "Fighting" and request then
+			if state and (state.phase == "Fighting" or state.phase == "AugmentSelection") and request then
 				request.send(nil)
 			end
 		end,
