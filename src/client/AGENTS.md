@@ -94,6 +94,10 @@ src/client/
 
 ### 3. 증강 시스템
 
+- [x] 패자 전용 카드 3개 및 클릭·7~9 선택, 승자 대기 화면, 체력·이동·점프와 보유 증강 레벨 표시
+- [x] Studio Mock에서 Health Lv.1 → Lv.2, 3:2 종료 및 재매칭 초기화, 선택 중 기권, 15초 미선택 자동 획득 검증
+- [ ] 실제 서버에서 패자 전용 AugmentOffer와 SelectAugment 승인 후 PlayerState 반영 검증. choices.level은 선택 후 레벨, roundNumber는 방금 끝난 라운드로 가정한다. 자동 선택은 서버가 처리하며 클라이언트는 round.remainingTime이 있을 때만 남은 시간을 표시한다.
+
 - [x] 증강 후보 데이터 수신 및 유지 (Mock 검증)
 - [x] 선택 요청 및 응답 처리 (Mock 검증)
 - [x] 보유 증강 및 레벨 관리 (Mock 검증)
