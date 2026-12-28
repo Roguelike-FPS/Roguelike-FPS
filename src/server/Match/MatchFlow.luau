@@ -25,6 +25,9 @@ export type Deps = {
 	prepare: (players: { A: Player?, B: Player? }, onReady: () -> ()) -> (),
 	openCombat: () -> (),
 	closeCombat: () -> (),
+	selectAugment: (loserUserId: number, roundNumber: number, onDone: () -> ()) -> (),
+	-- 경기가 끝나면 보유 증강을 모두 지운다.
+	resetAugments: () -> (),
 	sendState: (state: Types.MatchState) -> (),
 	sendToLobby: (players: { Player }) -> (),
 }
@@ -140,6 +143,7 @@ function MatchFlow.new(deps: Deps): MatchFlow
 			end,
 			openCombat = deps.openCombat,
 			closeCombat = deps.closeCombat,
+			selectAugment = deps.selectAugment,
 			onWon = function(winnerUserId)
 				(self :: any):finish(winnerUserId, "RoundsWon")
 			end,
@@ -332,6 +336,7 @@ function MatchFlow.new(deps: Deps): MatchFlow
 		else
 			deps.closeCombat()
 		end
+		deps.resetAugments()
 		round.winner = winner
 		round.loser = if winner then opponentOf(winner) else nil
 		print("[Match] 경기 끝:", reason, "승자", winner)
