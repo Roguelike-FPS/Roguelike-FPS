@@ -1,5 +1,5 @@
 --!strict
--- 라운드 진행: Countdown → Fighting → RoundEnd → 다음 Countdown … 3선승이면 onWon.
+-- 라운드 진행: Countdown → Fighting → RoundEnd → AugmentSelection(패자) → 다음 Countdown … 3선승이면 onWon.
 -- 라운드마다 번호를 반드시 올린다. 클라이언트는 번호가 바뀔 때만 탈락 상태를 푼다(설계서 3절 규칙 1).
 local Paths = require(script:FindFirstAncestor("Server").Common.Paths)
 local MatchConfig = require(script.Parent.MatchConfig)
@@ -12,6 +12,8 @@ export type Deps = {
 	prepare: (onReady: () -> ()) -> (),
 	openCombat: () -> (),
 	closeCombat: () -> (),
+	-- 패자의 선택이 끝나면(시간 초과 포함) onDone을 부른다.
+	selectAugment: (loserUserId: number, roundNumber: number, onDone: () -> ()) -> (),
 	onWon: (winnerUserId: number) -> (),
 }
 
@@ -26,7 +28,7 @@ export type RoundFlow = {
 local RoundFlow = {}
 
 function RoundFlow.new(deps: Deps): RoundFlow
-	local phase: "Idle" | "Countdown" | "Fighting" | "RoundEnd" | "Stopped" = "Idle"
+	local phase: "Idle" | "Countdown" | "Fighting" | "RoundEnd" | "AugmentSelection" | "Stopped" = "Idle"
 	local number = 0
 	local score = { A = 0, B = 0 }
 	local winner: number? = nil
@@ -108,6 +110,31 @@ function RoundFlow.new(deps: Deps): RoundFlow
 		end)
 	end
 
+	-- 끝난 라운드의 번호와 승패를 그대로 둔 채 패자를 기다린다. 남은 시간은 화면 표시용이라 0은 보내지 않는다.
+	local function selectAugment(loserUserId: number)
+		phase = "AugmentSelection"
+		remaining = MatchConfig.AUGMENT_SECONDS
+		local current = number
+
+		local function tick()
+			local left = (remaining :: number) - 1
+			if left >= 1 then
+				remaining = left
+				deps.send("AugmentSelection", snapshot())
+				later(1, tick)
+			end
+		end
+
+		-- 상태를 먼저, 제안을 나중에 보낸다(설계서 3절 규칙 5).
+		deps.send("AugmentSelection", snapshot())
+		later(1, tick)
+		deps.selectAugment(loserUserId, current, function()
+			if phase == "AugmentSelection" and number == current then
+				countdown()
+			end
+		end)
+	end
+
 	function self.start(_self)
 		if phase == "Idle" then
 			countdown()
@@ -139,7 +166,7 @@ function RoundFlow.new(deps: Deps): RoundFlow
 				phase = "Stopped"
 				deps.onWon(champion)
 			else
-				countdown()
+				selectAugment(userId)
 			end
 		end)
 	end

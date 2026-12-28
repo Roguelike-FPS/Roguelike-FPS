@@ -15,7 +15,7 @@ return function(ctx, t)
 		}
 	end
 
-	local function setup(opts: { serverId: string?, studio: boolean?, mode: string? }?)
+	local function setup(opts: { serverId: string?, studio: boolean?, mode: string?, holdAugment: boolean? }?)
 		local o = opts or {}
 		local S = FakeScheduler.new(1000)
 		local store = FakeStore.new(S.now)
@@ -31,6 +31,8 @@ return function(ctx, t)
 			states = {},
 			lobbySent = {},
 			endCount = 0,
+			selects = {},
+			resets = 0,
 			open = false,
 		}
 		c.p1 = { UserId = 1 } :: any
@@ -58,6 +60,15 @@ return function(ctx, t)
 			end,
 			closeCombat = function()
 				c.open = false
+			end,
+			selectAugment = function(loser, number, onDone)
+				table.insert(c.selects, { loser = loser, number = number, done = onDone })
+				if not o.holdAugment then
+					onDone()
+				end
+			end,
+			resetAugments = function()
+				c.resets += 1
 			end,
 			sendState = function(state)
 				table.insert(c.states, state)
@@ -318,6 +329,58 @@ return function(ctx, t)
 		t.eq(#c.lobbySent, 1)
 	end)
 
+	-- 1라운드에서 2번이 지고 증강을 고르는 중
+	local function selecting(opts)
+		local o = opts or {}
+		o.holdAugment = true
+		local c = fighting(o)
+		c.f:died(2)
+		c.S.advance(2)
+		return c
+	end
+	t.test("라운드가 끝나면 패자에게 증강을 묻고, 고르면 2라운드", function()
+		local c = selecting()
+		t.eq(lastState(c).phase, "AugmentSelection")
+		t.eq(#c.selects, 1)
+		t.eq(c.selects[1].loser, 2)
+		t.eq(c.resets, 0)
+		c.selects[1].done()
+		t.eq(lastState(c).phase, "Countdown")
+		t.eq(lastState(c).round.number, 2)
+	end)
+	t.test("증강 선택 중 이탈이나 항복 = 상대 승리, 새 라운드 없이 로비로", function()
+		for _, case in
+			{
+				{ act = "leave", who = "p2", winner = 1, lobby = 1 }, -- 패자 이탈
+				{ act = "leave", who = "p1", winner = 2, lobby = 1 }, -- 승자 이탈
+				{ act = "surrender", who = "p2", winner = 1, lobby = 2 },
+				{ act = "surrender", who = "p1", winner = 2, lobby = 2 },
+			}
+		do
+			local c = selecting()
+			if case.act == "leave" then
+				c.f:playerRemoving(c[case.who])
+			else
+				c.f:surrender(c[case.who])
+			end
+			t.eq(lastState(c).phase, "MatchEnd")
+			t.eq(lastState(c).round.winner, case.winner)
+			t.eq(lastState(c).round.score.A, 1)
+			c.selects[1].done()
+			c.S.advance(60)
+			t.eq(lastState(c).phase, "MatchEnd")
+			t.eq(c.prepared, 1)
+			t.eq(#c.lobbySent[1], case.lobby)
+		end
+	end)
+	t.test("경기가 끝나면 증강을 한 번 초기화한다", function()
+		local c = fighting()
+		c.f:surrender(c.p1)
+		c.f:playerRemoving(c.p2)
+		c.S.advance(60)
+		t.eq(c.resets, 1)
+	end)
+
 	local function studio()
 		return setup({ serverId = "", studio = true, mode = "none" })
 	end
@@ -346,6 +409,7 @@ return function(ctx, t)
 		t.eq(lastState(c).phase, "Countdown")
 		t.eq(lastState(c).round.score.A, 0)
 		t.ok(lastState(c).id ~= id, "경기 ID가 같음")
+		t.eq(c.resets, 1)
 	end)
 	t.test("Studio 두 명 중 한 명이 나가면 상대 승리 후 혼자 연습", function()
 		local c = studio()

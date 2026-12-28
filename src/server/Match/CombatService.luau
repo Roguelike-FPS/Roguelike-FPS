@@ -37,6 +37,7 @@ type Fighter = {
 	team: Types.Team,
 	stats: Types.PlayerStats,
 	weapon: Types.Weapon,
+	augments: { Types.OwnedAugment },
 	ammo: number,
 	reloading: boolean,
 	nextFireAt: number,
@@ -69,7 +70,7 @@ function CombatService.new(deps: Deps): CombatService
 			team = f.team,
 			stats = table.clone(f.stats),
 			weaponId = f.weapon.id,
-			augments = {},
+			augments = f.augments,
 		})
 	end
 
@@ -148,6 +149,7 @@ function CombatService.new(deps: Deps): CombatService
 			team = team,
 			stats = table.clone(loadout.stats),
 			weapon = loadout.weapon,
+			augments = loadout.augments,
 			ammo = loadout.weapon.magazineSize,
 			reloading = false,
 			nextFireAt = 0,
