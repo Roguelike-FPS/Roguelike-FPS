@@ -5,8 +5,10 @@
 -- 아래 숫자는 AimController의 자세와 같아야 한다.
 local ARM_REACH = 1.2
 local ARM_DROP = 0.22
--- FIRE_POSE_DURATION 0.12 + FIRE_POSE_RECOVERY 0.16에 자세가 실제로 풀리는 몇 프레임을 더했다.
-local RAISED_TIME = 0.34
+-- 이 시각까지 든 자세, 그 뒤 LOWERED_AT까지 서서히 내린다. FIRE_POSE_DURATION 0.12 + FIRE_POSE_RECOVERY 0.16에
+-- 화면 지연 몇 프레임이 더해진 값으로, Studio에서 발사 간격 0.2~0.5초의 실제 손 위치를 재서 맞췄다.
+local RAISED_UNTIL = 0.225
+local LOWERED_AT = 0.355
 
 export type Shot = { at: number, direction: Vector3 }
 
@@ -25,7 +27,8 @@ function ArmPose.grip(
 		-- 클라이언트가 그 발사를 본 뒤 이번 방향을 계산하기까지 걸린 시간. 음수면 아직 못 본 발사다.
 		local elapsed = now - shots[i].at - roundTrip
 		if elapsed >= 0 then
-			return if elapsed < RAISED_TIME then shoulder + shots[i].direction * ARM_REACH - up * ARM_DROP else rest
+			local raised = shoulder + shots[i].direction * ARM_REACH - up * ARM_DROP
+			return rest:Lerp(raised, math.clamp((LOWERED_AT - elapsed) / (LOWERED_AT - RAISED_UNTIL), 0, 1))
 		end
 	end
 	return rest
