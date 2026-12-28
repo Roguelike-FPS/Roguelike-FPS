@@ -13,6 +13,7 @@ local Teleporter = require(Paths.Common.Teleporter)
 local MemoryStoreBackend = require(Paths.Common.Store.MemoryStoreBackend)
 local Net = require(Paths.Shared:WaitForChild("Net")) :: any
 
+local AugmentService = require(script.AugmentService)
 local Characters = require(script.Characters)
 local CombatService = require(script.CombatService)
 local DevCommands = require(script.DevCommands)
@@ -99,6 +100,14 @@ local combat = CombatService.new({
 	end,
 })
 
+local augments = AugmentService.new({
+	random = function()
+		return rng:NextNumber()
+	end,
+	delay = delay,
+	sendOffer = sendTo("AugmentOffer"),
+})
+
 local function onHumanoidDied(userId: number)
 	combat:kill(userId)
 end
@@ -127,7 +136,8 @@ local function prepare(players: { A: Player?, B: Player? }, onReady: () -> ())
 				return
 			end
 			if item.player.Parent == Players then
-				combat:prepare(item.player.UserId, item.team, PlayerLoadout.base())
+				local loadout = PlayerLoadout.compute(augments:owned(item.player.UserId))
+				combat:prepare(item.player.UserId, item.team, loadout)
 				if not spawned then
 					table.insert(failed, item.player.UserId)
 				end
@@ -175,6 +185,12 @@ flow = MatchFlow.new({
 	closeCombat = function()
 		combat:close()
 	end,
+	selectAugment = function(loserUserId: number, roundNumber: number, onDone: () -> ())
+		augments:offer(loserUserId, roundNumber, onDone)
+	end,
+	resetAugments = function()
+		augments:reset()
+	end,
 	sendState = broadcast("MatchState"),
 	sendToLobby = function(players: { Player })
 		if not places then
@@ -206,6 +222,9 @@ Remotes.get("FireShot").OnServerEvent:Connect(function(player: Player, payload: 
 end)
 Remotes.get("Reload").OnServerEvent:Connect(function(player: Player)
 	combat:reload(player.UserId)
+end)
+Remotes.get("SelectAugment").OnServerEvent:Connect(function(player: Player, payload: any)
+	augments:select(player.UserId, payload)
 end)
 -- 이동 검증은 4단계에서 만든다. 받는 곳이 없으면 요청이 쌓여 경고가 나므로 받아서 버린다.
 Remotes.get("Movement").OnServerEvent:Connect(function() end)
